@@ -238,6 +238,7 @@
 { "iposegripretake", "1", true },  // 1.0.3: after a switch between a pistol and a rifle in cover the pose is taken again, with the new weapon's animations; the character rises briefly (the user's choice, REFERENCE 25)
 { "icovertrigger", "1", true },  // 1.0.3: cover is taken only by the crouch control while pushing toward a wall (the user's choice after the Nexus comments; 3 = also by walking in, as in 1.0.0 to 1.0.2)
 { "fcoverpressgrace", "0.30", true },  // 1.0.3: a crouch press made as the push toward a wall begins waits up to 0.3 s for the sensor instead of crouching (rig set 105 D)
+{ "scamerachainmodules", "DDC.dll,CinematicConversationCameraSF.dll", true },  // 1.0.3: Cinematic Conversation Camera chained like Dynamic Dialogue Camera (a player's tested line on the Nexus page, 2026-11-28)
 { "fposefirerepeatmingap", "0.12", true },  // 1.0.3: the repeat shot in cover never comes sooner than 0.12 s after the last (a turbo button cannot beat a person; fix103 fire_rate)
 { "iposegripheavy", "1", true },  // 1.0.3: a switch to a heavy weapon in cover is retaken like pistol and rifle (the heavy grip has a full cover clip set; fix103 heavy_modded_grip)
 { "iscopelearnstates", "1", true },  // 1.0.3: a weapon is marked scoped only when its aim takes the view to first person and back (the bleedout camera marked the EquiNOX before; build/fix103/scope_detection.md)

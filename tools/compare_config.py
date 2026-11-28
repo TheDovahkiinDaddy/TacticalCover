@@ -37,6 +37,7 @@ ALLOWED = {
     "iposegripretake": "1.0.3: the pose is taken again after a switch between pistol and rifle (0 -> 1)",
     "fposeweaponnoholster": "1.0.2: a pistol switched to in cover is drawn (0 -> 0.5 s)",
     "fcoverpressgrace": "1.0.3: a crouch press waits up to 0.3 s for the sensor (0 -> 0.30)",
+    "scamerachainmodules": "1.0.3: Cinematic Conversation Camera added to the chained camera plugins (DDC.dll -> DDC.dll,CinematicConversationCameraSF.dll)",
     "fposefirerepeatmingap": "1.0.3: a floor of 0.12 s between repeat shots in cover (0 -> 0.12)",
     "iposegripheavy": "1.0.3: heavy weapons retaken at a switch in cover (0 -> 1)",
     "iscopelearnstates": "1.0.3: scope learning only from a first-person view that comes back with the aim (0 -> 1)",

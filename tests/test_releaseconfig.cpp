@@ -57,7 +57,7 @@ int RunReleaseConfigTests()
 		CHECK(s.poseWeaponSwap == 3 && s.poseScopeAim == 2 && s.scopeSource == 3);
 		CHECK(s.poseFootIK == 1 && s.poseFootIKLow == 1 && s.turnLock);
 		CHECK(s.poseReloadSound == 1 && s.poseReloadSoundFile == 1);
-		CHECK(s.cameraChain == 1 && s.cameraChainModules == "DDC.dll");
+		CHECK(s.cameraChain == 1 && s.cameraChainModules == "DDC.dll,CinematicConversationCameraSF.dll");  // 1.0.3: CCC added
 		CHECK(s.frameShoulderDrawn == 0.45f && s.shoulderLeftExtra == 0.06f && s.frameDistAim == 0.95f);
 		CHECK(!s.coverNotify);
 		CHECK(s.enterSettleTime == 1.0f);  // m4b13's INI value, not the code default 0
