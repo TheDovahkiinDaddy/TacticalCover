@@ -38,8 +38,8 @@ namespace Engine::ScopeAim
 	// the aim control: a press while locked is held back to its release; a press that began before the lock is not touched (its release must reach the game)
 	[[nodiscard]] Plan OnAim(bool a_down, bool a_pressEdge);
 
-	// a_third: the camera is third person; a_aimHeld: the aim control is held (the hook's reading)
-	void Tick(double a_now, bool a_third, bool a_aimHeld);
+	// a_cam: the camera state (RE::CameraStates, 20 = third person); a_aimHeld: the aim control is held (the hook's reading)
+	void Tick(double a_now, int a_cam, bool a_aimHeld);
 
 	// true once per pose after a press was held back: the caller shows the HUD line
 	[[nodiscard]] bool TakeNotice();

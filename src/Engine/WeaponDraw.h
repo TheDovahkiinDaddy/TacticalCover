@@ -26,4 +26,12 @@ namespace Engine::WeaponDraw
 	// W5: an Equip event was kept from the player's graph while the pose is Posed (GraphEvents). If the engine had set the weapon state to 2 for it, the draw work brings it to 3 (the ordinary job
 	// of the handler of the WeaponDraw mark): looked at 0.05 s later, at most three calls 0.15 s apart, one log line each
 	void NoteEquipBlocked(double a_now);
+
+	// 1.0.1 (rig probe): the world position of a named node of the player's skeleton (nullptr = the skeleton root itself); false when it is not there
+	[[nodiscard]] bool NodeWorldPos(const char* a_name, float a_out[3]);
+	[[nodiscard]] int  HandsChildren();  // rig: the children of the player's Weapon node (3 = a weapon's model in the hands, 2 = none)
+
+	// 1.0.1 (iPoseExitEquip 2): the game's weapon-draw work called once with the player, in or out of the pose (the engine set the weapon state to drawing for an Equip
+	// that went to the graph as InstantInitializeGunGraph, and no equip clip sends the WeaponDraw mark). False when it is not available or faulted.
+	bool CallForState(const char* a_why);
 }

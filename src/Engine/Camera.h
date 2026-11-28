@@ -172,7 +172,7 @@ namespace Engine::Camera
 	[[nodiscard]] CornerStats GetCornerStats() noexcept;
 	void                      ResetCornerStats() noexcept;
 	// card M4b spike: every frame, in the call-site hook, the actor's angle z is written to a_heading and the view's yaw is kept within a_cone radians of it (a_cone 0 = no limit)
-	void SetCornerHold(bool a_on, float a_heading, float a_cone) noexcept;
+	void SetCornerHold(bool a_on, float a_heading, float a_cone, float a_coneLeft = 0.0f) noexcept;  // a_cone: the limit to the right of the heading; a_coneLeft: to the left (0 = the same)
 	[[nodiscard]] std::uint64_t RigHoldWrites() noexcept;
 	// T5.3: new values for a hold that is on (no log line); the hook site writes them from the next frame on.
 	void SetRigHoldValues(const RE::NiPoint3& a_boom, const RE::NiPoint3& a_pivot) noexcept;

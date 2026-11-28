@@ -278,6 +278,7 @@ namespace Engine::P3
 			bool   haveLast{ false };
 		};
 		Align s_align;
+		bool  g_allowPause{ false };  // 1.0.1 (set 97): the console pauses the game; the stage that types into it switches the pause check off
 
 		bool AlignStep(const float a_headingDeg)
 		{
@@ -1302,6 +1303,9 @@ namespace Engine::P3
 			}
 			if (Config::Get().p3Set == 47 || Config::Get().p3Set == 48 || Config::Get().p3Set == 52 || Config::Get().p3Set == 53 || Config::Get().p3Set == 54 || Config::Get().p3Set == 57 || (Config::Get().p3Set >= 58 && Config::Get().p3Set <= 60) || Config::Get().p3Set == 63 || Config::Get().p3Set == 64 || Config::Get().p3Set == 66 || Config::Get().p3Set == 68 || Config::Get().p3Set == 69 || Config::Get().p3Set == 70 || Config::Get().p3Set == 71 || Config::Get().p3Set == 72 || Config::Get().p3Set == 73 || (Config::Get().p3Set >= 74 && Config::Get().p3Set <= 82)) {
 				return kLowSpotsRev;
+			}
+			if (Config::Get().p3Set == 91 || Config::Get().p3Set == 92 || Config::Get().p3Set == 93 || Config::Get().p3Set == 95 || Config::Get().p3Set == 97 || Config::Get().p3Set == 99 || Config::Get().p3Set == 100 || Config::Get().p3Set == 101 || Config::Get().p3Set == 102 || Config::Get().p3Set == 103 || Config::Get().p3Set == 104 || Config::Get().p3Set == 105 || Config::Get().p3Set == 106) {
+				return kLowSpotsRev;  // set 91 runs in the lounge of Save39, at the user's word (no civilians in the line of fire)
 			}
 			if (Config::Get().p3Set >= 41) {
 				return kLowSpotsKiosk;
@@ -6109,6 +6113,7 @@ namespace Engine::P3
 			bool   sneak;     // the leave by the Sneak control instead of pulling away
 			int    variant{ 0 };    // iPoseExitVariant for this leave
 			double aimHold{ 1.0 };  // how long the aim is held when aim is true
+			float  checkAt{ 0.0f }; // 1.0.1: fPoseExitCheckAt for this leave (0 = as configured)
 		};
 
 		struct StayAcc
@@ -6139,8 +6144,17 @@ namespace Engine::P3
 				r->tNone = r->tOff = -1.0;
 				r->posBefore = Snap().position;
 				r->tLeave = Now();
+				GraphEvents::OpenWindow(Now(), Now() + 2.5);  // 1.0.1: what the engine sends to the graph on the way out (needs iGraphEventProbe 1)
+				if (Config::Get().p3Set == 95) {
+					Config::Mutable().poseExitEquip = (a_n % 2) ? 2 : 0;
+					REX::INFO("P3 M4B STAY #{}: iPoseExitEquip {} for this leave", a_n, Config::Get().poseExitEquip);
+				}
 				Config::Mutable().poseExitVariant = 0;
 				Config::Mutable().poseExitRemedy = a_c.variant;
+				if (a_c.checkAt > 0.0f) {
+					Config::Mutable().poseExitCheckAt = a_c.checkAt;
+					REX::INFO("P3 M4B STAY #{}: fPoseExitCheckAt {:.2f} for this leave", a_n, a_c.checkAt);
+				}
 				const auto i = CoverPose::GetInfo();
 				REX::INFO("P3 M4B STAY #{} variant {}: the leave comes {:.2f} s after posed ({:.2f} s after the pose began), aim {}, by {}; graph variables: bIsInCover {:g} bIsEnteringCover {:g} bIsExitingCover {:g} bIsShuffling {:g} iSyncIdleLocomotion {:g} iSyncRightLeft {:g} iSyncSighted {:g} iIsSighted {:g}; boom y {}",
 					a_n, a_c.variant, Now() - i.tPosed, Now() - i.tBegin, a_c.aim ? "yes" : "no", a_c.sneak ? "Sneak" : "pulling away", VarOr("bIsInCover", -1), VarOr("bIsEnteringCover", -1), VarOr("bIsExitingCover", -1), VarOr("bIsShuffling", -1), VarOr("iSyncIdleLocomotion", -1),
@@ -6175,10 +6189,24 @@ namespace Engine::P3
 					{ 2.0, false, false, 0 }, { 2.0, false, false, 1 }, { 2.0, false, false, 0 }, { 2.0, false, false, 2 }, { 2.0, false, false, 0 }, { 2.0, false, false, 3 }, { 2.0, false, false, 0 }, { 2.0, false, false, 4 },
 					{ 2.0, false, false, 0 }, { 2.0, false, false, 5 }, { 2.0, false, false, 1 }, { 2.0, false, false, 2 }, { 2.0, false, false, 3 }, { 2.0, false, false, 4 }, { 2.0, false, false, 5 }, { 2.0, false, false, 0 },
 				};
-				if (Config::Get().p3Set >= 41) {
+				if (Config::Get().p3Set >= 41 && Config::Get().p3Set != 90 && Config::Get().p3Set != 93 && Config::Get().p3Set != 95) {
 					cases.clear();  // the smoke of the default build: eight leaves by pulling away, the default remedy
 					for (int k = 0; k < 8; ++k) {
 						cases.push_back({ 2.0, false, false, 1 });
+					}
+				}
+				if (Config::Get().p3Set == 93 || Config::Get().p3Set == 95) {
+					cases.clear();
+					for (int k = 0; k < 6; ++k) {
+						cases.push_back({ 2.0, false, false, 1 });
+					}
+				}
+				if (Config::Get().p3Set == 90) {
+					cases.clear();  // 1.0.1 (set 90): how early may the freeze check and the remedy come? twelve leaves by pulling away, the default remedy
+					for (const float at : { 0.27f, 0.13f, 0.20f, 0.10f, 0.27f, 0.13f, 0.20f, 0.10f, 0.13f, 0.10f, 0.13f, 0.10f }) {
+						StayCase sc{ 2.0, false, false, 1 };
+						sc.checkAt = at;
+						cases.push_back(sc);
 					}
 				}
 				int n = 0;
@@ -6723,6 +6751,97 @@ namespace Engine::P3
 			});
 		}
 
+		// ---- 1.0.1 (REFERENCE 25), set 94: where a shot goes while the view is turned in the aim. Per view angle: the crosshair line from the camera, then the line from the weapon bone to the
+		// crosshair's target (AddTrajectory); "stopped x m from the weapon" under 2 m is a shot into the cover.
+		void AddLeanSweep(Seq& s, const std::shared_ptr<SwingRun>& w, const std::string& a_tag, const int a_from, const int a_to, const int a_step)
+		{
+			auto base = std::make_shared<float>(0.0f);
+			s.Do([base, a_tag] {
+				const auto& cd = Cover::GetInfo().candidate;
+				*base = std::atan2(-cd.normal.x, -cd.normal.y) * kRad2Deg;
+				const auto& p = Snap().position;
+				REX::INFO("P3 LEAN [{}] sweep: the cover's heading {:.1f} deg; kind {}, height {:.2f} m, wall anchor ({:.3f},{:.3f},{:.3f}) normal ({:+.3f},{:+.3f}) tangent ({:+.3f},{:+.3f}), ends left {:.2f} m ({}) right {:.2f} m ({}); the actor at ({:.3f},{:.3f},{:.3f}); pose {}, iSyncCoverStates {:g}, iIsSighted {:g}, side {:g}", a_tag, *base,
+					Core::ToString(cd.kind), cd.height, cd.anchor.x, cd.anchor.y, cd.anchor.z, cd.normal.x, cd.normal.y, cd.tangent.x, cd.tangent.y, cd.edgeLeft, Core::ToString(cd.edgeLeftKind), cd.edgeRight, Core::ToString(cd.edgeRightKind), p.x, p.y, p.z,
+					CoverPose::ToString(CoverPose::GetInfo().state), VarOr("iSyncCoverStates", -1.0), VarOr("iIsSighted", -1.0), VarOr("iSyncRightLeft", -1.0));
+			});
+			for (int d = a_from; d <= a_to; d += a_step) {
+				s.Do([] { s_align = Align{}; });
+				s.Until([base, d, w] {
+					SwingTick(w);
+					return AlignStep(WrapDeg(*base + static_cast<float>(d)));
+				}, 7.0);
+				s.Wait(0.5);
+				AddTrajectory(s, w, std::format("{} view {:+d}", a_tag, d));
+			}
+			s.Do([] { s_align = Align{}; });
+			s.Until([base, w] {
+				SwingTick(w);
+				return AlignStep(WrapDeg(*base));
+			}, 7.0);
+		}
+
+		// one aim at the tall corner with fPoseCornerEdge at a_edge, the view swept from limit to limit
+		void AddLeanCycle(Seq& s, const std::shared_ptr<SwingRun>& w, const int a_side, const float a_edge, const std::string& a_tag)
+		{
+			s.Do([a_edge] { Config::Mutable().poseCornerEdge = a_edge; });
+			AddWalkToEdge(s, a_side, 0.70f);
+			s.Do([w, a_side, a_tag] {
+				CornerCapture(w, a_side, a_tag.c_str());
+				w->phase = a_tag + " idle";
+				w->t0 = Now();
+				w->inside = 0;
+				w->minComD = w->minWeaponD = 1e9f;
+				Rig::MouseRight(true);
+			});
+			s.Until([w] { SwingTick(w); return Now() - w->t0 >= 3.0; }, 6.0);
+			s.Do([w, a_side, a_edge, a_tag] {
+				const auto& cd = Cover::GetInfo().candidate;
+				REX::INFO("P3 LEAN [{}] held: fPoseCornerEdge {:.2f}; the actor now {:.2f} m from the end ({}); the body (COM) {:+.3f} m beyond the end, the weapon bone {:+.3f} m beyond it; cover {} / pose {}", a_tag, a_edge, a_side > 0 ? cd.edgeRight : cd.edgeLeft,
+					Core::ToString(a_side > 0 ? cd.edgeRightKind : cd.edgeLeftKind), w->comMargin, w->weaponMargin, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state));
+			});
+			AddLeanSweep(s, w, a_tag, -50, 50, 10);
+			s.Do([w, a_tag] {
+				REX::INFO("P3 LEAN [{}] done: cover {} / pose {}; the lowest signed distance from the wall plane: COM {:+.3f} m, weapon bone {:+.3f} m", a_tag, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state), w->minComD, w->minWeaponD);
+				Rig::MouseRight(false);
+				w->t0 = Now();
+			});
+			s.Until([w] { SwingTick(w); return Now() - w->t0 >= 2.4; }, 5.0);
+			s.Wait(0.5);
+		}
+
+		// the low pose, the aim over the top: the view swept left and right, then lowered twice
+		bool StageLowLean(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				auto w = std::make_shared<SwingRun>();
+				s.Do([w] {
+					SwingProbe(w);
+					w->t0 = Now();
+					Rig::MouseRight(true);
+				});
+				s.Until([w] { return Now() - w->t0 >= 1.8; }, 3.0);
+				AddLeanSweep(s, w, "low", -60, 60, 15);
+				for (int k = 1; k <= 2; ++k) {
+					s.Do([] { Rig::MouseMove(0, 45); });
+					s.Wait(0.6);
+					AddTrajectory(s, w, std::format("low down {}", k));
+				}
+				s.Do([] { Rig::MouseMove(0, -90); });
+				s.Wait(0.4);
+				s.Do([] {
+					Result(std::format("P3 LEAN low: the sweep was made; cover {} / pose {}", Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state)));
+					Rig::MouseRight(false);
+				});
+				s.Wait(2.5);
+				AddPoseLeaveSneak(s, r);
+				s.Wait(0.5);
+			}
+			return Run(s, c.now);
+		}
+
 		struct CornerRes
 		{
 			std::vector<float> margins;       // the COM's margin beyond the end at the settled hold, per start distance
@@ -6845,6 +6964,26 @@ namespace Engine::P3
 					REX::INFO("P3 M4B CORNER {}: pose {}, side {:g} (0 right), the open side is the {}", side, CoverPose::ToString(CoverPose::GetInfo().state), VarOr("iSyncRightLeft", -1.0), OpenSide() > 0 ? "right" : "left");
 				});
 				const int sd = a_left ? -1 : 1;
+				if (Config::Get().p3Set == 96) {
+					const float e = Config::Get().poseCornerEdge;
+					AddLeanCycle(s, w, sd, e, std::format("{}_edge{:.2f}", side, e));
+					s.Do([side] { Result(std::format("P3 LEAN corner {}: one sweep at the configured values; cover {} / pose {}", side, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state))); });
+					AddPoseLeaveSneak(s, r);
+					s.Do([] { g_spot = Spot{}; });
+					return Run(s, c.now);
+				}
+				if (Config::Get().p3Set == 94) {
+					for (const float e : { 0.50f, 0.30f, 0.10f }) {
+						AddLeanCycle(s, w, sd, e, std::format("{}_edge{:.2f}", side, e));
+					}
+					s.Do([side] {
+						Config::Mutable().poseCornerEdge = 0.50f;
+						Result(std::format("P3 LEAN corner {}: three sweeps made; cover {} / pose {}", side, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state)));
+					});
+					AddPoseLeaveSneak(s, r);
+					s.Do([] { g_spot = Spot{}; });
+					return Run(s, c.now);
+				}
 				AddCornerCycle(s, w, cr, sd, 0.90f, false, std::string(side) + "_0.9");
 				AddCornerCycle(s, w, cr, sd, 0.30f, false, std::string(side) + "_0.3");
 				AddCornerCycle(s, w, cr, sd, 0.60f, true, std::string(side) + "_0.6");
@@ -7060,6 +7199,18 @@ namespace Engine::P3
 			}
 			return Run(s, c.now);
 		}
+
+		constexpr std::array<Stage, 9> kSet94{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the kiosk's low wall", StageLowSearch, true },
+			{ "M4b the low pose with the weapon drawn, 3 s idle", StagePoseIn, true },
+			{ "1.0.1 the lean: the aim over the low wall, the view swept", StageLowLean, true },
+			{ "M4b go to the tall column", StageGoTall, true },
+			{ "1.0.1 the lean: the corner at the right end, three edge distances", StageCornerRight, true },
+			{ "M4b the user's left end at the kiosk: the spot", StageLeftSetup, true },
+			{ "1.0.1 the lean: the corner at the left end, three edge distances", StageCornerLeft, true },
+			{ "summary", StageSummary, false },
+		} };
 
 		constexpr std::array<Stage, 6> kSet44{ {
 			{ "ready", StageReady, false },
@@ -10548,6 +10699,986 @@ namespace Engine::P3
 			{ "summary", StageSummary, false },
 		} };
 
+		// ======================================== 1.0.1 (REFERENCE 25), set 97: a pistol by the console ========================================================================
+		// The user: "Use the console command to just bring one up." The Eon is WEAP 0x000476C4 (editor id `Eon`, read from Starfield.esm's WEAP group, build\v101\weap_list.txt).
+		void AddType(Seq& s, const std::string& a_text)
+		{
+			s.Do([a_text] { REX::INFO("P3 PISTOL console: typing '{}'", a_text); });
+			for (const char ch : a_text) {
+				s.Do([ch] {
+					Rig::Key key{};
+					bool     shift{ false };
+					if (Rig::KeyForChar(ch, key, shift)) {
+						Rig::Tap(key, 0.08);
+					} else {
+						REX::WARN("P3 PISTOL console: no key for character '{}'", ch);
+					}
+				});
+				s.Wait(0.16);
+			}
+		}
+
+		// The console by typed keys failed twice (runs V and W: the "console commands disable achievements" notice comes up at the first typed key, takes neither the E key nor a click, and
+		// half the keys never reach the line). So the Eon is put into the hands by the engine's own equip, the function Papyrus Actor.EquipItem calls, which adds the item first when the actor
+		// has none: CommonLibSF's Actor::EquipItem, Address Library ID 101349 (lib/commonlibsf RE/IDs.h, the pinned commit; resolved for 1.16.244 with tools/addrlib.py). Rig only, guarded.
+		bool StagePistol(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				AddWeaponTo(s, true);
+				s.Do([] {
+					const auto    pl = RE::PlayerCharacter::GetSingleton();
+					unsigned long code{ 0 };
+					bool          found{ false };
+					const bool    ran = Guarded([&] {
+						const auto form = RE::TESForm::LookupByID(0x000476C4);
+						found = form != nullptr;
+						if (pl && form) {
+							pl->EquipItem(static_cast<RE::TESBoundObject*>(form), false, false);
+						}
+					}, code);
+					REX::INFO("P3 PISTOL: the weapon before 0x{:08X}, weapon state {}; Actor::EquipItem(0x000476C4): form {}, the call {} (code 0x{:08X})", Engine::AudioProbe::CurrentWeapon(), CoverPose::WeaponState(), found ? "found" : "NOT found", ran ? "returned" : "FAULTED", code);
+				});
+				s.Wait(4.0);
+				s.Do([] {
+					if (CoverPose::WeaponState() != 3) {
+						(void)AnimRecon::DrawWeapon(true);
+					}
+				});
+				s.Wait(2.5);
+				s.Do([] {
+					const auto w = Engine::AudioProbe::CurrentWeapon();
+					const bool ok = w == 0x000476C4;
+					Result(std::format("P3 PISTOL: the weapon in the hands 0x{:08X} (the Eon is 0x000476C4), weapon state {} -> {}", w, CoverPose::WeaponState(), Verdict(ok)));
+					Summarise("PISTOL: the Eon equipped", ok);
+				});
+				AddShot(s, "pistol_hands");
+			}
+			return Run(s, c.now);
+		}
+
+		// ======================================== 1.0.1 (REFERENCE 25): how fast a semi-automatic weapon fires in the pose (set 91) ============================================
+		// The cover FireSingle clips carry WeaponFire and no WeaponFireEnd (the plain firesingle clip has it at frame 1 or 2). Taps of the fire control 0.25 s apart, in the open,
+		// in the low pose with the aim held, and in blind fire; the shots are read from the sound probe's lines (iAudioProbe 2) between the markers.
+		void CadenceState(const std::string& a_tag, const char* a_when)
+		{
+			const auto    player = RE::PlayerCharacter::GetSingleton();
+			std::uint32_t s1{ 0 }, s2{ 0 };
+			if (player) {
+				unsigned long code{ 0 };
+				(void)Guarded([&] { s1 = static_cast<std::uint32_t>(player->actorState1); s2 = static_cast<std::uint32_t>(player->actorState2); }, code);
+			}
+			std::string vars;
+			for (const char* n : { "bIsAttacking", "bIsFiring", "iIsFiring", "iSyncFireState", "bAttackReady", "bIsAttackNotReady", "iSyncGunState", "iSyncGunDown", "iIsSighted", "iIsBlindFiring", "iSyncCoverStates", "bIsReloading", "bManualGraphChange" }) {
+				vars += std::format(" {} {:g}", n, VarOr(n, -9.0));
+			}
+			REX::INFO("P3 CADENCE [{}] state {}: aState 0x{:08X}/0x{:08X} ws {}{}", a_tag, a_when, s1, s2, CoverPose::WeaponState(), vars);
+		}
+
+		void AddTaps(Seq& s, const std::string& a_tag, const int a_n)
+		{
+			s.Do([] { GraphEvents::OpenWindow(Now(), Now() + 0.25 * 8 + 1.5); });
+			s.Do([a_tag, a_n] { REX::INFO("P3 CADENCE [{}] BEGIN: {} taps of the fire control, 0.08 s down, 0.17 s up; weapon key 0x{:08X}, weapon state {}, pose {}", a_tag, a_n, Engine::AudioProbe::CurrentWeapon(), CoverPose::WeaponState(), CoverPose::ToString(CoverPose::GetInfo().state)); });
+			for (int k = 0; k < a_n; ++k) {
+				s.Do([a_tag, k] { CadenceState(a_tag, "just before the tap"); REX::INFO("P3 CADENCE [{}] tap {} down", a_tag, k + 1); Rig::MouseLeft(true); });
+				s.Wait(0.06);
+				s.Do([a_tag] { CadenceState(a_tag, "0.06 s into the tap"); });
+				s.Wait(0.02);
+				s.Do([] { Rig::MouseLeft(false); });
+				s.Wait(0.17);
+			}
+			s.Wait(1.5);
+			s.Do([a_tag] { REX::INFO("P3 CADENCE [{}] END (bIsInCover {:g}, pose {})", a_tag, VarOr("bIsInCover", -1.0), CoverPose::ToString(CoverPose::GetInfo().state)); });
+		}
+
+		bool StageCadence(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] { Config::Mutable().coverCamera = true; });
+				AddWeaponTo(s, true);
+				s.Do([] {
+					if (Config::Get().p3Set == 97) {
+						REX::INFO("P3 CADENCE: the weapon in the hands stays (0x{:08X})", Engine::AudioProbe::CurrentWeapon());
+						return;
+					}
+					REX::INFO("P3 CADENCE: number key 4 (the Coachman, 0x0026D96B)");
+					Rig::Tap(Rig::kKey4, 0.12);
+				});
+				s.Wait(3.0);
+				if (Config::Get().p3Set == 92) {
+					// set 92: the rounds counted on the HUD (pictures), and a weapon with a larger magazine
+					AddPoseEnter(s, r, 0, true);
+					s.Wait(1.5);
+					AddShot(s, "cad_0");
+					s.Do([] { Rig::MouseRight(true); });
+					s.Wait(1.5);
+					AddTaps(s, "low pose, aim held", 4);
+					s.Do([] { Rig::MouseRight(false); });
+					s.Wait(7.0);
+					AddShot(s, "cad_1");
+					s.Do([] { REX::INFO("P3 CADENCE: number key 2 in the pose (the Orion, 0x002773C8)"); Rig::Tap(Rig::kKey2, 0.12); });
+					s.Wait(3.5);
+					AddShot(s, "cad_2");
+					AddTaps(s, "low pose, blind fire, the weapon of key 2", 6);
+					s.Wait(3.0);
+					AddShot(s, "cad_3");
+					s.Do([] { Cover::ForceReset("p3 cadence end"); });
+					s.Wait(1.0);
+					return Run(s, c.now);
+				}
+				AddTaps(s, "open, weapon as found after key 4", 4);
+				s.Wait(6.0);  // the reload
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.0);
+				s.Do([] { Rig::MouseRight(true); });
+				s.Wait(1.5);
+				AddTaps(s, "low pose, aim held", 4);
+				s.Do([] { Rig::MouseRight(false); });
+				s.Wait(7.0);
+				AddTaps(s, "low pose, blind fire", 6);
+				s.Wait(7.0);
+				s.Do([] { Rig::MouseRight(true); });
+				s.Wait(1.5);
+				AddTaps(s, "low pose, aim held, second time", 4);
+				s.Do([] { Rig::MouseRight(false); });
+				s.Wait(3.0);
+				s.Do([] { Cover::ForceReset("p3 cadence end"); });
+				s.Wait(2.0);
+				AddTaps(s, "open again", 4);
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet91{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.1 the cadence of a semi-automatic weapon, in the open and in the pose", StageCadence, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		constexpr std::array<Stage, 5> kSet97{ {
+			{ "ready", StageReady, false },
+			{ "1.0.1 a pistol by the console", StagePistol, true },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.1 the cadence of the pistol, in the open and in the pose", StageCadence, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// ======================================== 1.0.2 (REFERENCE 25), set 99: a weapon switch to a pistol inside cover, and the reload sounds with nothing learned ================
+		void AddEquip(Seq& s, const std::uint32_t a_form, const char* a_what)
+		{
+			s.Do([a_form, a_what] {
+				const auto    pl = RE::PlayerCharacter::GetSingleton();
+				unsigned long code{ 0 };
+				const bool    ran = Guarded([&] {
+					const auto form = RE::TESForm::LookupByID(a_form);
+					if (pl && form) {
+						pl->EquipItem(static_cast<RE::TESBoundObject*>(form), false, false);
+					}
+				}, code);
+				REX::INFO("P3 V102 equip {} (0x{:08X}) with pose {}: the call {}", a_what, a_form, CoverPose::ToString(CoverPose::GetInfo().state), ran ? "returned" : "FAULTED");
+			});
+		}
+
+		void AddInHands(Seq& s, const std::uint32_t a_form, const char* a_tag)
+		{
+			s.Do([a_form, a_tag] {
+				const auto w = Engine::AudioProbe::CurrentWeapon();
+				const int  kids = WeaponDraw::HandsChildren();
+				const bool ok = w == a_form && kids == 3;
+				Result(std::format("P3 V102 [{}]: the weapon 0x{:08X} (wanted 0x{:08X}), the Weapon node has {} children, pose {}, weapon state {} -> {}", a_tag, w, a_form, kids, CoverPose::ToString(CoverPose::GetInfo().state), CoverPose::WeaponState(), Verdict(ok)));
+				Summarise(std::string("V102 in the hands: ") + a_tag, ok);
+			});
+		}
+
+		void AddShotsAndReload(Seq& s, const char* a_tag)
+		{
+			s.Do([a_tag] { REX::INFO("P3 V102 [{}] aim and three shots", a_tag); Rig::MouseRight(true); });
+			s.Wait(1.5);
+			for (int k = 0; k < 3; ++k) {
+				s.Do([] { Rig::MouseLeft(true); });
+				s.Wait(0.08);
+				s.Do([] { Rig::MouseLeft(false); });
+				s.Wait(0.4);
+			}
+			s.Do([] { Rig::MouseRight(false); });
+			s.Wait(3.0);
+			s.Do([a_tag] { REX::INFO("P3 V102 [{}] RELOAD pressed (pose {})", a_tag, CoverPose::ToString(CoverPose::GetInfo().state)); Rig::Tap(Rig::kKeyR, 0.1); });
+			s.Wait(5.0);
+			s.Do([a_tag] { REX::INFO("P3 V102 [{}] reload window over (pose {})", a_tag, CoverPose::ToString(CoverPose::GetInfo().state)); });
+		}
+
+		bool StageV102(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] { Config::Mutable().coverCamera = true; });
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.0);
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(3.0);
+				AddInHands(s, 0x000476C4, "switch to the pistol in cover");
+				AddShotsAndReload(s, "pistol in cover");
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(3.0);
+				AddInHands(s, 0x00028A02, "switch back to the rifle in cover");
+				AddShotsAndReload(s, "rifle in cover");
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(3.0);
+				AddInHands(s, 0x000476C4, "second switch to the pistol in cover");
+				AddPoseLeaveSneak(s, r);
+				s.Wait(2.0);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddInHands(s, 0x000476C4, "cover taken with the pistol drawn");
+				AddShotsAndReload(s, "pistol, second cover");
+				s.Do([] { Cover::ForceReset("p3 v102 end"); });
+				s.Wait(2.0);
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet99{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.2 the pistol switch in cover and the reload sounds", StageV102, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// set 100: a few rounds fired outside cover with each weapon (a full magazine does not reload), then the switch and the reloads in tall cover at the lounge's straight wall
+		void AddFireOpen(Seq& s, const std::uint32_t a_form, const char* a_what)
+		{
+			AddEquip(s, a_form, a_what);
+			s.Wait(3.0);
+			s.Do([] {
+				if (CoverPose::WeaponState() != 3) {
+					(void)AnimRecon::DrawWeapon(true);
+				}
+			});
+			s.Wait(2.0);
+			for (int k = 0; k < 4; ++k) {
+				s.Do([] { Rig::MouseLeft(true); });
+				s.Wait(0.08);
+				s.Do([] { Rig::MouseLeft(false); });
+				s.Wait(0.45);
+			}
+			s.Wait(1.0);
+		}
+
+		void AddReloadOnly(Seq& s, const char* a_tag)
+		{
+			s.Do([a_tag] { REX::INFO("P3 V102 [{}] RELOAD pressed (pose {}, stance {})", a_tag, CoverPose::ToString(CoverPose::GetInfo().state), CoverPose::StanceField()); Rig::Tap(Rig::kKeyR, 0.1); });
+			s.Wait(5.5);
+		}
+
+		void AddToTallSpot(Seq& s)
+		{
+			s.Do([] { FloorBegin(g_spot.x, g_spot.y, Snap().position.z); });
+			s.Until(FloorPoll, 3.0);
+			s.Do([] {
+				if (s_floor.have && std::fabs(s_floor.z - Snap().position.z) < 1.5f) {
+					const auto& p = Snap().position;
+					MoveBegin({ g_spot.x, g_spot.y, s_floor.z }, (std::max)(1.0, static_cast<double>(std::hypot(g_spot.x - p.x, g_spot.y - p.y) / 3.5f)));
+				}
+			});
+			s.Until(MoveStep, 15.0);
+		}
+
+		// the game refills a weapon when it is equipped again (run_ac), so the shots come last before cover is taken, and nothing is switched before the reload
+		bool StageV102Tall(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				g_tall = true;
+				g_autoTall = true;
+				g_spot = g_leftSpot;
+				s.Do([] {
+					Cover::ForceReset("v102 tall");
+					Config::Mutable().coverPoses = true;
+					Config::Mutable().poseTall = true;
+					Config::Mutable().coverCamera = true;
+					Config::Mutable().coverTrigger = 3;
+					Config::Mutable().autoCoverTall = 2;
+				});
+				AddWeaponTo(s, true);
+				AddFireOpen(s, 0x000476C4, "the Eon pistol");
+				AddToTallSpot(s);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddInHands(s, 0x000476C4, "tall cover taken with the pistol drawn");
+				AddReloadOnly(s, "pistol, tall cover");
+				s.Do([] { Cover::ForceReset("v102 tall, between"); });
+				s.Wait(2.5);
+				AddFireOpen(s, 0x00028A02, "the Grendel");
+				AddToTallSpot(s);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddInHands(s, 0x00028A02, "tall cover taken with the rifle drawn");
+				AddReloadOnly(s, "rifle, tall cover");
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(3.0);
+				AddInHands(s, 0x000476C4, "switch to the pistol in tall cover");
+				s.Do([] { Cover::ForceReset("p3 v102 tall end"); });
+				s.Wait(2.0);
+				s.Do([] {
+					g_tall = false;
+					g_autoTall = false;
+					g_spot = Spot{};
+				});
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet100{ {
+			{ "ready", StageReady, false },
+			{ "M4b the straight tall wall's spot (floor)", StageReverseSetup, true },
+			{ "1.0.2 the pistol and the rifle reload in tall cover", StageV102Tall, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// ======================================== 1.0.3 (REFERENCE 25), set 101: which animation set does the pose use after a switch to a weapon of another grip? =================
+		// A: cover taken with the pistol drawn (the pistol's own set, the yardstick). B: cover taken with the rifle, switched to the pistol, as 1.0.2 does it. C: the same switches with
+		// the ReevaluateGraphState event after the model is in the hands (iPoseDrawReevaluate 1). Each: 3 s of idle (frames), aim and three shots, a reload (its length from the log).
+		void AddMark(Seq& s, const char* a_name)
+		{
+			s.Do([a_name] {
+				REX::INFO("P3 V103 MARK {}: weapon 0x{:08X}, hands {}, pose {}, stance {}, bIsInCover {:g}", a_name, Engine::AudioProbe::CurrentWeapon(), WeaponDraw::HandsChildren(), CoverPose::ToString(CoverPose::GetInfo().state), CoverPose::StanceField(),
+					VarOr("bIsInCover", -1.0));
+			});
+		}
+
+		void AddLook(Seq& s, const char* a_idle, const char* a_reload)
+		{
+			AddMark(s, a_idle);
+			s.Wait(3.0);
+			s.Do([] { Rig::MouseRight(true); });
+			s.Wait(1.5);
+			for (int k = 0; k < 3; ++k) {
+				s.Do([] { Rig::MouseLeft(true); });
+				s.Wait(0.08);
+				s.Do([] { Rig::MouseLeft(false); });
+				s.Wait(0.4);
+			}
+			s.Do([] { Rig::MouseRight(false); });
+			s.Wait(3.0);
+			AddMark(s, a_reload);
+			s.Do([] { Rig::Tap(Rig::kKeyR, 0.1); });
+			s.Wait(5.0);
+		}
+
+		bool StageV103(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] {
+					Config::Mutable().coverCamera = true;
+					Config::Mutable().poseDrawReevaluate = 0;
+				});
+				AddWeaponTo(s, true);
+				// A
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(3.0);
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddLook(s, "A idle: cover taken with the pistol", "A reload");
+				s.Do([] { Cover::ForceReset("v103 A end"); });
+				s.Wait(2.5);
+				// B
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(3.0);
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddMark(s, "R idle: cover taken with the rifle");
+				s.Wait(2.5);
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(3.0);
+				AddLook(s, "B idle: switched rifle to pistol, nothing sent", "B reload");
+				// C
+				s.Do([] { Config::Mutable().poseDrawReevaluate = 1; REX::INFO("P3 V103: iPoseDrawReevaluate 1 from here"); });
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(3.0);
+				AddLook(s, "C1 idle: switched pistol to rifle, event sent", "C1 reload");
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(3.0);
+				AddLook(s, "C2 idle: switched rifle to pistol, event sent", "C2 reload");
+				AddMark(s, "end");
+				s.Do([] { Cover::ForceReset("v103 end"); });
+				s.Wait(2.0);
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet101{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.3 the animation set after a switch of grip", StageV103, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// set 102: the same looks with iPoseSwapRefresh 1 (the archetype call once more) and 2 (the pose taken again)
+		void AddSwapLook(Seq& s, const std::uint32_t a_form, const char* a_idle, const char* a_reload)
+		{
+			AddEquip(s, a_form, a_idle);
+			s.Wait(4.5);  // a pose taken again is back by now
+			AddLook(s, a_idle, a_reload);
+		}
+
+		bool StageV103b(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] {
+					Config::Mutable().coverCamera = true;
+					Config::Mutable().poseDrawReevaluate = 0;
+					Config::Mutable().poseSwapRefresh = 1;
+				});
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddSwapLook(s, 0x000476C4, "D1 idle: rifle to pistol, archetype call again", "D1 reload");
+				AddSwapLook(s, 0x00028A02, "D2 idle: pistol to rifle, archetype call again", "D2 reload");
+				s.Do([] { Config::Mutable().poseSwapRefresh = 2; REX::INFO("P3 V103: iPoseSwapRefresh 2 from here"); });
+				AddSwapLook(s, 0x000476C4, "E1 idle: rifle to pistol, pose taken again", "E1 reload");
+				AddSwapLook(s, 0x00028A02, "E2 idle: pistol to rifle, pose taken again", "E2 reload");
+				AddMark(s, "end");
+				s.Do([] {
+					Config::Mutable().poseSwapRefresh = 0;
+					Cover::ForceReset("v103b end");
+				});
+				s.Wait(2.0);
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet102{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.3 two ways to give the pose the new weapon's animations", StageV103b, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// set 103: the pose taken again without standing up: 3 = crouched in between; 4 = only the archetype goes back and is cleared again
+		bool StageV103c(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] {
+					Config::Mutable().coverCamera = true;
+					Config::Mutable().poseDrawReevaluate = 0;
+					Config::Mutable().poseSwapRefresh = 3;
+				});
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddSwapLook(s, 0x000476C4, "F1 idle: rifle to pistol, taken again crouched", "F1 reload");
+				AddSwapLook(s, 0x00028A02, "F2 idle: pistol to rifle, taken again crouched", "F2 reload");
+				s.Do([] { Config::Mutable().poseSwapRefresh = 4; REX::INFO("P3 V103: iPoseSwapRefresh 4 from here"); });
+				AddSwapLook(s, 0x000476C4, "G1 idle: rifle to pistol, archetype only", "G1 reload");
+				AddSwapLook(s, 0x00028A02, "G2 idle: pistol to rifle, archetype only", "G2 reload");
+				AddMark(s, "end");
+				s.Do([] {
+					Config::Mutable().poseSwapRefresh = 0;
+					Cover::ForceReset("v103c end");
+				});
+				s.Wait(2.5);
+				s.Do([] { REX::INFO("P3 V103 after the end: stance field {}, the player's stance {}", CoverPose::StanceField(), Stance()); });
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet103{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.3 the pose taken again without standing up", StageV103c, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// set 104: the 1.0.3 build as it would play: low cover with switches both ways, a switch inside one kind, a switch while aiming, a normal leave; then tall cover
+		void AddPoseIs(Seq& s, const std::uint32_t a_form, const char* a_tag)
+		{
+			s.Do([a_form, a_tag] {
+				const bool ok = CoverPose::GetInfo().state == CoverPose::State::Posed && CoverPose::PoseWeapon() == a_form && Engine::AudioProbe::CurrentWeapon() == a_form && WeaponDraw::HandsChildren() == 3;
+				Result(std::format("P3 V103 [{}]: pose {}, set up with 0x{:08X}, in the hands 0x{:08X} (wanted 0x{:08X}), hands {}, stance {} -> {}", a_tag, CoverPose::ToString(CoverPose::GetInfo().state), CoverPose::PoseWeapon(), Engine::AudioProbe::CurrentWeapon(), a_form,
+					WeaponDraw::HandsChildren(), CoverPose::StanceField(), Verdict(ok)));
+				Summarise(std::string("V103 ") + a_tag, ok);
+			});
+		}
+
+		bool StageV104(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] { Config::Mutable().coverCamera = true; });
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(4.5);
+				AddPoseIs(s, 0x000476C4, "low: rifle to pistol, set up again");
+				AddLook(s, "H1 idle: pistol", "H1 reload");
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(4.5);
+				AddPoseIs(s, 0x00028A02, "low: pistol to rifle, set up again");
+				AddLook(s, "H2 idle: rifle", "H2 reload");
+				s.Do([] { REX::INFO("P3 V103 MARK same kind from here: rifle to rifle, no swap expected"); });
+				AddEquip(s, 0x002984DF, "the Maelstrom");
+				s.Wait(4.5);
+				AddMark(s, "I rifle to rifle done");
+				AddEquip(s, 0x00028A02, "the Grendel again");
+				s.Wait(4.5);
+				// a switch while the aim is held: the swap waits for the release
+				s.Do([] { REX::INFO("P3 V103 MARK J aim held, then the switch"); Rig::MouseRight(true); });
+				s.Wait(1.2);
+				AddEquip(s, 0x000476C4, "the Eon while aiming");
+				s.Wait(2.0);
+				s.Do([] { REX::INFO("P3 V103 MARK J aim released"); Rig::MouseRight(false); });
+				s.Wait(4.5);
+				AddPoseIs(s, 0x000476C4, "low: a switch while aiming, set up again after the release");
+				s.Do([] { REX::INFO("P3 V103 MARK K pulling away"); Rig::Tap(PoseAway(), 2.0); });
+				s.Wait(3.5);
+				s.Do([] {
+					Rig::ReleaseEverything("v104 leave");
+					const bool ok = CoverPose::GetInfo().state == CoverPose::State::Off && Cover::GetInfo().state == Core::CoverState::None && Stance() == 0;
+					Result(std::format("P3 V103 [normal leave after the swaps]: cover {}, pose {}, the player's stance {} (0 = standing) -> {}", Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state), Stance(), Verdict(ok)));
+					Summarise("V103 normal leave: standing", ok);
+				});
+				s.Wait(1.0);
+			}
+			return Run(s, c.now);
+		}
+
+		bool StageV104Tall(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				g_tall = true;
+				g_autoTall = true;
+				g_spot = g_leftSpot;
+				s.Do([] {
+					Cover::ForceReset("v104 tall");
+					Config::Mutable().coverPoses = true;
+					Config::Mutable().poseTall = true;
+					Config::Mutable().coverCamera = true;
+					Config::Mutable().coverTrigger = 3;
+					Config::Mutable().autoCoverTall = 2;
+				});
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(3.0);
+				AddWeaponTo(s, true);
+				AddToTallSpot(s);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddEquip(s, 0x000476C4, "the Eon pistol");
+				s.Wait(4.5);
+				AddPoseIs(s, 0x000476C4, "tall: rifle to pistol, set up again");
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(4.5);
+				AddPoseIs(s, 0x00028A02, "tall: pistol to rifle, set up again");
+				s.Do([] { Cover::ForceReset("v104 tall end"); });
+				s.Wait(2.0);
+				s.Do([] {
+					g_tall = false;
+					g_autoTall = false;
+					g_spot = Spot{};
+				});
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 6> kSet104{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.3 the pose set up again on a change of kind, low", StageV104, true },
+			{ "M4b the straight tall wall's spot (floor)", StageReverseSetup, true },
+			{ "1.0.3 the same in tall cover", StageV104Tall, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// ======================================== 1.0.3 (REFERENCE 25), set 105: cover only by the Sneak control (iCoverTrigger 1), as the release plays it ========================
+		// A: walking into the low wall without a press takes no cover. B: pushing, then the control HELD 1.5 s (the user holds B 0.5 to 3.5 s): cover, the pose, still on a second
+		// after the key went up. C: left by a press held 1.0 s: no re-entry, the stance as before. D: the press 0.05 s after the push began, at the wall. E: the press while running
+		// toward the wall from the spot. F: the press with nothing pushed: the vanilla toggle. Then the tall wall: the press, the tall pose, a pull-away, and no cover by walking in.
+		struct BtnRun
+		{
+			double tPress{ -1.0 }, tState{ -1.0 }, tPosed{ -1.0 }, tNone{ -1.0 };
+			int    sessions0{ 0 };
+			int    stance0{ 0 };
+		};
+
+		void AddBtnReset(Seq& s, const char* a_why)
+		{
+			s.Do([a_why] {
+				Rig::ReleaseEverything(a_why);
+				Cover::ForceReset(a_why);
+				Config::Mutable().coverPoses = true;
+				Config::Mutable().coverCamera = true;
+				Config::Mutable().coverTrigger = 1;
+			});
+			s.Wait(1.0);
+		}
+
+		// the press a_after seconds after the push began; watched for 2.5 s
+		void AddBtnEarly(Seq& s, const std::shared_ptr<BtnRun>& r, const double a_after, const char* a_tag)
+		{
+			s.Do([r] {
+				r->sessions0 = CoverPose::GetInfo().sessions;
+				r->tState = r->tPosed = -1.0;
+				Rig::Tap(Rig::kKeyW, 3.2);
+			});
+			s.Wait(a_after);
+			s.Do([r, a_tag] {
+				r->tPress = Now();
+				REX::INFO("P3 V105 {}: the press now; fresh low candidate {}, stance {}", a_tag, FreshCandidate(Core::CoverKind::Low), Stance());
+				Rig::Tap(Rig::kKeyLCtrl, 0.3);
+			});
+			s.Until([r] {
+				if (r->tState < 0.0 && Cover::GetInfo().state != Core::CoverState::None) {
+					r->tState = Now();
+				}
+				const auto i = CoverPose::GetInfo();
+				if (r->tPosed < 0.0 && i.state == CoverPose::State::Posed && i.sessions > r->sessions0) {
+					r->tPosed = Now();
+				}
+				return Now() - r->tPress >= 2.5;
+			}, 3.0);
+			s.Do([r, a_tag, a_after] {
+				const bool cover = Cover::GetInfo().state != Core::CoverState::None && r->tPosed > 0.0;
+				Result(std::format("P3 V105 [{}: the press {:.2f} s after the push began]: cover {} (state {:.2f} s, the pose {:.2f} s after the press), now cover {}, pose {}, the player's stance {} -> {}", a_tag, a_after,
+					cover ? "taken" : "NOT taken", r->tState > 0.0 ? r->tState - r->tPress : -1.0, r->tPosed > 0.0 ? r->tPosed - r->tPress : -1.0, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state), Stance(),
+					Verdict(cover)));
+				Summarise(std::string("V105 ") + a_tag + ": the press takes cover", cover);
+				Rig::ReleaseEverything("v105 early");
+			});
+			s.Wait(0.8);
+		}
+
+		bool StageV105(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<BtnRun>();
+				auto seen = std::make_shared<bool>(false);
+				AddWeaponTo(s, true);
+				AddLowPrepare(s, 0);
+				AddBtnReset(s, "v105 A");
+				// A
+				s.Do([seen] {
+					*seen = false;
+					Rig::Tap(Rig::kKeyW, 3.0);
+				});
+				s.Until([seen] {
+					if (Cover::GetInfo().state != Core::CoverState::None) {
+						*seen = true;
+					}
+					return false;
+				}, 3.2);
+				s.Do([seen] {
+					const bool ok = !*seen && CoverPose::GetInfo().state == CoverPose::State::Off;
+					Result(std::format("P3 V105 [A: walking into the low wall for 3 s, no press]: a cover state was {}seen, pose {}, the player's stance {} -> {}", *seen ? "" : "not ", CoverPose::ToString(CoverPose::GetInfo().state), Stance(), Verdict(ok)));
+					Summarise("V105 A: no cover by walking in", ok);
+					Rig::ReleaseEverything("v105 A");
+				});
+				s.Wait(0.8);
+				// B
+				s.Do([r] {
+					r->sessions0 = CoverPose::GetInfo().sessions;
+					r->stance0 = Stance();
+					r->tState = r->tPosed = -1.0;
+					Rig::Tap(Rig::kKeyW, 4.2);
+				});
+				s.Wait(0.6);
+				s.Do([r] {
+					r->tPress = Now();
+					REX::INFO("P3 V105 B: the press now, held 1.5 s; fresh low candidate {}, stance {}", FreshCandidate(Core::CoverKind::Low), Stance());
+					Rig::Tap(Rig::kKeyLCtrl, 1.5);
+				});
+				s.Until([r] {
+					if (r->tState < 0.0 && Cover::GetInfo().state != Core::CoverState::None) {
+						r->tState = Now();
+					}
+					return r->tState > 0.0;
+				}, 2.0);
+				s.Until([r] {
+					const auto i = CoverPose::GetInfo();
+					return i.state == CoverPose::State::Posed && i.sessions > r->sessions0;
+				}, 5.0, [r](bool ok) { r->tPosed = ok ? Now() : -1.0; });
+				s.Until([r] { return Now() - r->tPress >= 2.6; }, 4.0);  // the key went up at 1.5 s: a second later the pose must still be on
+				s.Do([r] {
+					const auto i = CoverPose::GetInfo();
+					const bool ok = r->tState > 0.0 && r->tPosed > 0.0 && i.state == CoverPose::State::Posed && Cover::GetInfo().state == Core::CoverState::InCover && CoverPose::StanceField() == 3;
+					Result(std::format("P3 V105 [B: pushing, then the Sneak control held 1.5 s]: a cover state {:.2f} s after the press, the pose {:.2f} s after the press; 1.1 s after the key went up: cover {}, pose {}, the stance field {} (3 = low cover), bIsInCover {:g} -> {}",
+						r->tState > 0.0 ? r->tState - r->tPress : -1.0, r->tPosed > 0.0 ? r->tPosed - r->tPress : -1.0, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(i.state), CoverPose::StanceField(), VarOr("bIsInCover", -1.0), Verdict(ok)));
+					Summarise("V105 B: cover by the held press, still on after the release", ok);
+					Rig::ReleaseEverything("v105 B");
+				});
+				s.Wait(1.0);
+				// C
+				s.Do([r] {
+					r->tPress = Now();
+					r->tNone = -1.0;
+					Rig::Tap(Rig::kKeyLCtrl, 1.0);
+				});
+				s.Until([] { return Cover::GetInfo().state == Core::CoverState::None; }, 2.0, [r](bool ok) { r->tNone = ok ? Now() : -1.0; });
+				s.Until([] { return CoverPose::GetInfo().state == CoverPose::State::Off; }, 4.0);
+				s.Until([r] { return Now() - r->tPress >= 2.6; }, 4.0);
+				s.Do([r] {
+					const bool ok = r->tNone > 0.0 && Cover::GetInfo().state == Core::CoverState::None && CoverPose::GetInfo().state == CoverPose::State::Off && Stance() == r->stance0;
+					Result(std::format("P3 V105 [C: left by the Sneak control held 1.0 s]: state None {:.2f} s after the press; 1.6 s after the key went up: cover {}, pose {}, the player's stance {} (before the cover {}) -> {}",
+						r->tNone > 0.0 ? r->tNone - r->tPress : -1.0, Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state), Stance(), r->stance0, Verdict(ok)));
+					Summarise("V105 C: left by the held press, no re-entry, the stance as before", ok);
+				});
+				s.Wait(0.8);
+				// D: at the wall, the press right after the push begins (is the sensor's answer there in time?)
+				AddBtnEarly(s, r, 0.05, "D at the wall");
+				// E: from the spot, running toward the wall
+				AddLowPrepare(s, 0);
+				AddBtnReset(s, "v105 E");
+				AddBtnEarly(s, r, 0.25, "E running in from the spot");
+				// F: nothing pushed
+				AddLowPrepare(s, 0);
+				AddBtnReset(s, "v105 F");
+				s.Do([r] {
+					r->stance0 = Stance();
+					Rig::Tap(Rig::kKeyLCtrl, 0.1);
+				});
+				s.Wait(1.2);
+				s.Do([r] {
+					const bool ok = Cover::GetInfo().state == Core::CoverState::None && Stance() != r->stance0;
+					Result(std::format("P3 V105 [F: the Sneak control with nothing pushed]: cover {}, the player's stance {} -> {} (the game's own crouch toggle) -> {}", Core::ToString(Cover::GetInfo().state), r->stance0, Stance(), Verdict(ok)));
+					Summarise("V105 F: with nothing pushed the control is the game's crouch", ok);
+					if (Stance() != 0) {
+						Rig::Tap(Rig::kKeyLCtrl, 0.1);
+					}
+				});
+				s.Wait(1.2);
+				// J: pushing away from the wall (open floor) and the press at once: the press waits for the sensor, finds nothing and becomes the game's crouch
+				s.Do([r] {
+					r->stance0 = Stance();
+					Rig::Tap(PoseAway(), 1.6);
+				});
+				s.Wait(0.05);
+				s.Do([r] {
+					r->tPress = Now();
+					Rig::Tap(Rig::kKeyLCtrl, 0.3);
+				});
+				s.Wait(1.5);
+				s.Do([r] {
+					const bool ok = Cover::GetInfo().state == Core::CoverState::None && Stance() != r->stance0;
+					Result(std::format("P3 V105 [J: pushing away from the wall, the press 0.05 s after the push]: cover {}, the player's stance {} -> {} 1.5 s after the press (the game's crouch toggle, made after the wait) -> {}", Core::ToString(Cover::GetInfo().state), r->stance0, Stance(), Verdict(ok)));
+					Summarise("V105 J: a press toward open floor is still the crouch", ok);
+					Rig::ReleaseEverything("v105 J");
+					if (Stance() != 0) {
+						Rig::Tap(Rig::kKeyLCtrl, 0.1);
+					}
+				});
+				s.Wait(1.2);
+			}
+			return Run(s, c.now);
+		}
+
+		bool StageV105Tall(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				auto seen = std::make_shared<bool>(false);
+				g_tall = true;
+				g_autoTall = false;
+				g_spot = g_leftSpot;
+				s.Do([] {
+					Cover::ForceReset("v105 tall");
+					Config::Mutable().coverPoses = true;
+					Config::Mutable().poseTall = true;
+					Config::Mutable().coverCamera = true;
+					Config::Mutable().coverTrigger = 1;
+				});
+				AddWeaponTo(s, true);
+				AddToTallSpot(s);
+				// H: walking into the tall wall with the weapon drawn and no press: nothing
+				AddPrepare(s, 0, { g_spot.x, g_spot.y, g_spot.z }, g_spot.h);
+				s.Do([seen] {
+					Config::Mutable().coverTrigger = 1;
+					*seen = false;
+					Rig::Tap(PoseToward(), 3.0);
+				});
+				s.Until([seen] {
+					if (Cover::GetInfo().state != Core::CoverState::None) {
+						*seen = true;
+					}
+					return false;
+				}, 3.2);
+				s.Do([seen] {
+					const bool ok = !*seen && CoverPose::GetInfo().state == CoverPose::State::Off;
+					Result(std::format("P3 V105 [H: walking into the tall wall for 3 s, weapon drawn, no press]: a cover state was {}seen, pose {} -> {}", *seen ? "" : "not ", CoverPose::ToString(CoverPose::GetInfo().state), Verdict(ok)));
+					Summarise("V105 H: no tall cover by walking in", ok);
+					Rig::ReleaseEverything("v105 H");
+				});
+				s.Wait(0.8);
+				// G: the press (AddPoseEnter in mode 1: pushes, waits for a fresh HIGH answer, taps the Sneak control)
+				AddPoseEnter(s, r, 0, true);
+				s.Do([r] {
+					const auto i = CoverPose::GetInfo();
+					const bool ok = r->tPosed > 0.0 && i.state == CoverPose::State::Posed && CoverPose::StanceField() == 5 && Config::Get().coverTrigger == 1;
+					Result(std::format("P3 V105 [G: tall cover by the press, weapon drawn]: a cover state {:.2f} s after the press, the pose {:.2f} s after the press; pose {}, the stance field {} (5 = tall cover), trigger mode {} -> {}",
+						r->tState > 0.0 ? r->tState - r->tPush : -1.0, r->tPosed > 0.0 ? r->tPosed - r->tPush : -1.0, CoverPose::ToString(i.state), CoverPose::StanceField(), Config::Get().coverTrigger, Verdict(ok)));
+					Summarise("V105 G: tall cover by the press, the tall pose", ok);
+				});
+				s.Wait(1.5);
+				s.Do([] { Rig::Tap(PoseAway(), 2.0); });
+				s.Wait(3.5);
+				s.Do([] {
+					Rig::ReleaseEverything("v105 tall leave");
+					const bool ok = CoverPose::GetInfo().state == CoverPose::State::Off && Cover::GetInfo().state == Core::CoverState::None && Stance() == 0;
+					Result(std::format("P3 V105 [I: tall cover left by pulling away]: cover {}, pose {}, the player's stance {} -> {}", Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state), Stance(), Verdict(ok)));
+					Summarise("V105 I: tall cover left by pulling away", ok);
+				});
+				s.Wait(1.0);
+				s.Do([] {
+					Cover::ForceReset("v105 tall end");
+					g_tall = false;
+					g_autoTall = false;
+					g_spot = Spot{};
+				});
+				s.Wait(1.0);
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 6> kSet105{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.3 cover only by the Sneak control, low", StageV105, true },
+			{ "M4b the straight tall wall's spot (floor)", StageReverseSetup, true },
+			{ "1.0.3 cover only by the Sneak control, tall", StageV105Tall, true },
+			{ "summary", StageSummary, false },
+		} };
+
+		// ======================================== 1.0.3 (fix103), set 106: the scope marks and the heavy weapon, as the release plays them ========================================
+		// S1: the Grendel marked as scoped (as in the user's file) is aimed over the shoulder in the open for 2 s: its mark goes. S2: the Orion forgotten, aimed in the open:
+		// the scope view (first person) comes and goes with the aim: it is learned. S3: the Orion aimed again: it stays marked. H1/H2: in low cover, rifle to the Cutter (heavy)
+		// and back: the pose is set up again with the weapon in the hands.
+		void AddAimOpen(Seq& s, const double a_hold, const char* a_tag)
+		{
+			auto cams = std::make_shared<std::array<int, 2>>();  // the lowest and the highest camera index seen while aiming
+			s.Do([a_tag, cams] {
+				(*cams)[0] = 99;
+				(*cams)[1] = -1;
+				REX::INFO("P3 V106 {}: the aim is held now (weapon 0x{:08X}, marked {})", a_tag, Engine::AudioProbe::CurrentWeapon(), ScopeAim::KnownScoped(Engine::AudioProbe::CurrentWeapon()));
+				Rig::MouseRight(true);
+			});
+			s.Until([cams] {
+				const int ci = Frame::Latest().cameraIndex;
+				(*cams)[0] = (std::min)((*cams)[0], ci);
+				(*cams)[1] = (std::max)((*cams)[1], ci);
+				return false;
+			}, a_hold);
+			s.Do([a_tag, cams] {
+				Rig::MouseRight(false);
+				REX::INFO("P3 V106 {}: the aim is let go; camera index while aiming from {} to {}", a_tag, (*cams)[0], (*cams)[1]);
+			});
+			s.Wait(1.5);
+		}
+
+		bool StageV106(const Ctx& c)
+		{
+			static Seq s;
+			if (c.first) {
+				s = Seq{};
+				auto r = std::make_shared<PoseRun>();
+				s.Do([] {
+					Rig::ReleaseEverything("v106");
+					Cover::ForceReset("v106");
+					Config::Mutable().coverCamera = true;
+				});
+				// S1
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(3.0);
+				AddWeaponTo(s, true);
+				s.Do([] { ScopeAim::LearnForRig(0x00028A02, false); });
+				s.Wait(1.0);
+				AddAimOpen(s, 2.0, "S1 Grendel");
+				s.Do([] {
+					const bool ok = !ScopeAim::KnownScoped(0x00028A02);
+					Result(std::format("P3 V106 [S1: the Grendel marked scoped, aimed over the shoulder 2 s in the open]: marked afterwards {} -> {}", ScopeAim::KnownScoped(0x00028A02), Verdict(ok)));
+					Summarise("V106 S1: a false scope mark goes", ok);
+				});
+				// S2
+				AddEquip(s, 0x002773C8, "the Orion");
+				s.Wait(3.0);
+				AddWeaponTo(s, true);
+				s.Do([] { ScopeAim::ForgetLearned(); });
+				s.Wait(1.0);
+				AddAimOpen(s, 1.5, "S2 Orion");
+				s.Do([] {
+					const bool ok = ScopeAim::KnownScoped(0x002773C8);
+					Result(std::format("P3 V106 [S2: the Orion forgotten, aimed 1.5 s in the open]: marked afterwards {} -> {}", ScopeAim::KnownScoped(0x002773C8), Verdict(ok)));
+					Summarise("V106 S2: a real scope is learned", ok);
+				});
+				// S3
+				AddAimOpen(s, 2.0, "S3 Orion again");
+				s.Do([] {
+					const bool ok = ScopeAim::KnownScoped(0x002773C8);
+					Result(std::format("P3 V106 [S3: the Orion aimed again 2 s]: still marked {} -> {}", ScopeAim::KnownScoped(0x002773C8), Verdict(ok)));
+					Summarise("V106 S3: a real scope keeps its mark", ok);
+				});
+				// H: the heavy weapon in low cover
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(3.0);
+				AddWeaponTo(s, true);
+				AddPoseEnter(s, r, 0, true);
+				s.Wait(1.5);
+				AddPoseIs(s, 0x00028A02, "H0 low: the pose with the Grendel");
+				AddEquip(s, 0x00016758, "the Cutter");
+				s.Wait(5.0);
+				AddPoseIs(s, 0x00016758, "H1 low: rifle to the Cutter (heavy), set up again");
+				AddMark(s, "H1 idle with the Cutter");
+				s.Wait(2.0);
+				AddEquip(s, 0x00028A02, "the Grendel");
+				s.Wait(5.0);
+				AddPoseIs(s, 0x00028A02, "H2 low: the Cutter to the rifle, set up again");
+				s.Do([] { Rig::Tap(PoseAway(), 2.0); });
+				s.Wait(3.5);
+				s.Do([] {
+					Rig::ReleaseEverything("v106 leave");
+					const bool ok = CoverPose::GetInfo().state == CoverPose::State::Off && Cover::GetInfo().state == Core::CoverState::None && Stance() == 0;
+					Result(std::format("P3 V106 [H3: normal leave after the heavy switches]: cover {}, pose {}, the player's stance {} -> {}", Core::ToString(Cover::GetInfo().state), CoverPose::ToString(CoverPose::GetInfo().state), Stance(), Verdict(ok)));
+					Summarise("V106 H3: normal leave", ok);
+				});
+				s.Wait(1.0);
+			}
+			return Run(s, c.now);
+		}
+
+		constexpr std::array<Stage, 4> kSet106{ {
+			{ "ready", StageReady, false },
+			{ "R4 find the low wall from either side", StageLowSearch, true },
+			{ "1.0.3 scope marks and the heavy weapon", StageV106, true },
+			{ "summary", StageSummary, false },
+		} };
+
 		constexpr std::array<Stage, 10> kSet41{ {
 			{ "ready", StageReady, false },
 			{ "R4 find the kiosk's low wall", StageLowSearch, true },
@@ -10720,6 +11851,22 @@ namespace Engine::P3
 			case 45: return kSet45;
 			case 44: return kSet44;
 			case 43: return kSet43;
+			case 95: return kSet40;  // the exits in the lounge, the instant hand-back on and off in turn
+			case 106: return kSet106;  // 1.0.3: scope marks, the heavy weapon
+			case 105: return kSet105;  // 1.0.3: cover only by the Sneak control
+			case 104: return kSet104;
+			case 103: return kSet103;
+			case 102: return kSet102;
+			case 101: return kSet101;  // 1.0.3: the animation set after a switch of grip
+			case 100: return kSet100;
+			case 99: return kSet99;  // 1.0.2: the pistol switch in cover and the reload sounds
+			case 97: return kSet97;  // a pistol by the console, then the cadence stage
+			case 96: return kSet94;  // the same, one sweep per end at the INI's fPoseCornerEdge and cone
+			case 94: return kSet94;  // the lean: where a shot goes while the view is turned in the aim
+			case 93: return kSet40;  // the exits, in the lounge
+			case 92: return kSet91;  // the same stages, the cadence stage's HUD variant
+			case 91: return kSet91;
+			case 90: return kSet40;  // 1.0.1: the exit check time (Save30's low wall, the stages of set 40)
 			case 42: return kSet42;
 			case 41: return kSet41;
 			case 40: return kSet40;
@@ -10808,7 +11955,7 @@ namespace Engine::P3
 
 		if (s_stage > 0) {
 			const char* abort = nullptr;
-			if (!a_snap.valid || a_snap.paused) {
+			if (!a_snap.valid || (a_snap.paused && !g_allowPause)) {
 				abort = "the game paused or left the world";
 			} else if (stages[s_stage].usesKeys && !Rig::InForeground() && !s_shotWaiting) {
 				// the window can lose the foreground for a moment (another program, a notification): the keys are let go, the stage waits up to 15 s

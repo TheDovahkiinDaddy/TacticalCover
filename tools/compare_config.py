@@ -26,6 +26,22 @@ ALLOWED = {
     # logging
     "bfulllog": "logging: the public file writes the quiet log (0); m4b13 logged everything (the development default 1)",
     # the swap binding
+    "fblindfireintolow": "1.0.1: the first blind shot over low cover sooner (0.80 -> 0.55 s; REFERENCE 25)",
+    "fblindfirelinger": "1.0.1: the arm stays up 2 s after the last shot (0.80 -> 2.0 s)",
+    "iposefirerepeat": "1.0.1: in the pose a fast tap of a semi-automatic weapon fires (0 -> 1; hooks the player's graph holder)",
+    "fposeexitcheckat": "1.0.1: the frozen leave is cured sooner (0.27 -> 0.15 s)",
+    "iposeexitequip": "1.0.1: no draw replayed on leaving cover (0 -> 2)",
+    "fposecorneredge": "1.0.1: the corner aim stands nearer the open end (0.50 -> 0.30 m)",
+    "fposecornerconewall": "1.0.1: the view stops 35 degrees toward the wall in the corner aim (0 = 55 -> 35)",
+    "ireloadsoundbuiltin": "1.0.2: reload sounds in cover from a built-in table (0 -> 1)",
+    "iposegripretake": "1.0.3: the pose is taken again after a switch between pistol and rifle (0 -> 1)",
+    "fposeweaponnoholster": "1.0.2: a pistol switched to in cover is drawn (0 -> 0.5 s)",
+    "fcoverpressgrace": "1.0.3: a crouch press waits up to 0.3 s for the sensor (0 -> 0.30)",
+    "fposefirerepeatmingap": "1.0.3: a floor of 0.12 s between repeat shots in cover (0 -> 0.12)",
+    "iposegripheavy": "1.0.3: heavy weapons retaken at a switch in cover (0 -> 1)",
+    "iscopelearnstates": "1.0.3: scope learning only from a first-person view that comes back with the aim (0 -> 1)",
+    "fscopeunlearnaim": "1.0.3: a false scope mark is taken away after 1 s of over-the-shoulder aim (0 -> 1.0)",
+    "icovertrigger": "1.0.3: cover only by the crouch control while pushing toward a wall (3 -> 1; 3 stays available in the INI)",
     "bshoulderpadchord": "swap binding: LT + A read by the plugin (new in 1.0.0; m4b13 had only the keyboard key)",
     "icameraflipkey": "swap binding: Numpad 6 also swapped the shoulder in m4b13 (a left-over S4 test key); the release has no such key",
     # item 3 of the brief: nothing in the release can start a test (debug keys that toggled the S2b input tests or wrote probes into the log)

@@ -15,6 +15,7 @@ int RunCameraSlotTests();
 int RunEntryWaitTests();
 int RunSwapChordTests();
 int RunReleaseConfigTests();
+int RunScopeLearnTests();
 
 int main()
 {
@@ -34,5 +35,6 @@ int main()
 	failed += RunEntryWaitTests();
 	failed += RunSwapChordTests();
 	failed += RunReleaseConfigTests();
+	failed += RunScopeLearnTests();
 	return failed == 0 ? 0 : 1;
 }

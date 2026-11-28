@@ -25,6 +25,23 @@ namespace Engine::GraphEvents
 	// From the cover tick, every tick. Installs the hook when a switch asks for it; a_posed: the pose is Posed.
 	void Tick(double a_now, bool a_posed);
 
+	// 1.0.1 (rig): every event sent to the player's graph is logged as it comes from a_now until a_until (needs iGraphEventProbe 1)
+	void OpenWindow(double a_now, double a_until);
+
+	// 1.0.1: when the engine itself (not the plugin) last sent these events to the player's graph (-1 = never seen); needs the hook (iPoseFireRepeat or a probe)
+	struct EngineFire
+	{
+		double single{ -1.0 };
+		double automatic{ -1.0 };
+		double reload{ -1.0 };
+		bool   hooked{ false };
+	};
+	[[nodiscard]] EngineFire GetEngineFire();
+
+	// 1.0.1 (iPoseExitEquip 2): until a_until the engine's own `Equip` to the player's graph is passed on as `InstantInitializeGunGraph` (the way out of the pose)
+	void SwapEquipUntil(double a_until);
+	[[nodiscard]] int EquipSwaps();  // how many times that happened
+
 	// The plugin's own sends are tagged (AnimRecon::SendEvent).
 	void SetOwn(bool a_own) noexcept;
 }

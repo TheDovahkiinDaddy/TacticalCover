@@ -43,6 +43,8 @@ namespace Engine::TallAim
 	void StartTurn(const char* a_why, bool a_aimWanted);
 	// the turn or the aim clip is running: events of the fire control are held back
 	[[nodiscard]] bool Busy();
+	// 1.0.3: the aim press being held now does nothing (no open end in reach, or a turn first)
+	[[nodiscard]] bool DroppingAim();
 
 	[[nodiscard]] Plan OnAim(bool a_down, bool a_pressEdge);
 	void Tick(double a_now, const Core::TallEnds& a_ends, double a_stillFor = 0.0);

@@ -43,6 +43,12 @@ namespace Config
 			if (key == "bturnlock") { s.turnLock = asBool(); return true; }
 			if (key == "iposescopeaim") { s.poseScopeAim = std::clamp(asInt(), 0, 2); return true; }
 			if (key == "iscopesource") { s.scopeSource = std::clamp(asInt(), 1, 3); return true; }
+			if (key == "iposegripretake") { s.poseGripRetake = std::clamp(asInt(), 0, 1); return true; }
+			if (key == "iposeswaprefresh") { s.poseSwapRefresh = std::clamp(asInt(), 0, 4); return true; }
+			if (key == "iposegripheavy") { s.poseGripHeavy = std::clamp(asInt(), 0, 1); return true; }
+			if (key == "iscopelearnstates") { s.scopeLearnStates = std::clamp(asInt(), 0, 3); return true; }
+			if (key == "fscopelearnreturn") { s.scopeLearnReturn = std::clamp(asFloat(), 0.1f, 5.0f); return true; }
+			if (key == "fscopeunlearnaim") { s.scopeUnlearnAim = std::clamp(asFloat(), 0.0f, 10.0f); return true; }
 			if (key == "iposedrawreevaluate") { s.poseDrawReevaluate = std::clamp(asInt(), 0, 1); return true; }
 			if (key == "iequipfieldprobe") { s.equipFieldProbe = std::clamp(asInt(), 0, 1); return true; }
 			if (key == "iposewaitbyte") { s.poseWaitByte = std::clamp(asInt(), 0, 2); return true; }
@@ -53,6 +59,14 @@ namespace Config
 			if (key == "igrapheventprobe") { s.graphEventProbe = std::clamp(asInt(), 0, 2); return true; }
 			if (key == "iposeequipblock") { s.poseEquipBlock = std::clamp(asInt(), 0, 1); return true; }
 			if (key == "sposeequipblockevents") { s.equipBlockEvents = Lower(a_value); return true; }
+			if (key == "iposeexitequip") { s.poseExitEquip = std::clamp(asInt(), 0, 2); return true; }
+			if (key == "iposefirerepeat") { s.poseFireRepeat = std::clamp(asInt(), 0, 1); return true; }
+			if (key == "fposefirerepeatwait") { s.poseFireRepeatWait = std::clamp(asFloat(), 0.03f, 0.30f); return true; }
+			if (key == "fposefirerepeatmingap") { s.poseFireRepeatMinGap = std::clamp(asFloat(), 0.0f, 0.50f); return true; }
+			if (key == "fposefirerepeatwindow") { s.poseFireRepeatWindow = std::clamp(asFloat(), 0.20f, 2.00f); return true; }
+			if (key == "iposefireend") { s.poseFireEnd = std::clamp(asInt(), 0, 1); return true; }
+			if (key == "fposefireenddelay") { s.poseFireEndDelay = std::clamp(asFloat(), 0.03f, 0.50f); return true; }
+			if (key == "iblindfireprobe") { s.blindFireProbe = std::clamp(asInt(), 0, 1); return true; }
 			if (key == "iposeweapondraw") { s.poseWeaponDraw = std::clamp(asInt(), 0, 1); return true; }
 			if (key == "fposeweapondrawdelay") { s.poseWeaponDrawDelay = std::clamp(asFloat(), 0.0f, 1.0f); return true; }
 			if (key == "iposefootiklow") { s.poseFootIKLow = std::clamp(asInt(), 0, 2); return true; }
@@ -100,8 +114,10 @@ namespace Config
 			if (key == "ftallautoturnmargin") { s.tallAutoTurnMargin = (std::max)(asFloat(), 0.0f); return true; }
 			if (key == "fposecorneredge") { s.poseCornerEdge = std::clamp(asFloat(), 0.0f, 2.0f); return true; }
 			if (key == "bposecornershoulder") { s.poseCornerShoulder = asBool(); return true; }
+			if (key == "fposecornerconewall") { s.poseCornerConeWall = std::clamp(asFloat(), 0.0f, 180.0f); return true; }
 			if (key == "fposecornercone") { s.poseCornerCone = std::clamp(asFloat(), 0.0f, 180.0f); return true; }
 			if (key == "bposecornercamera") { s.poseCornerCamera = asBool(); return true; }
+			if (key == "fposeexitcheckat") { s.poseExitCheckAt = std::clamp(asFloat(), 0.10f, 0.50f); return true; }
 			if (key == "iposeexitremedy") { s.poseExitRemedy = std::clamp(asInt(), 0, 5); return true; }
 			if (key == "iposeexitvariant") { s.poseExitVariant = std::clamp(asInt(), 0, 5); return true; }
 			if (key == "iposeexitclip") { s.poseExitClip = std::clamp(asInt(), 0, 1); return true; }
@@ -116,6 +132,9 @@ namespace Config
 			if (key == "bposeblindfire") { s.poseBlindFire = asBool(); return true; }
 			if (key == "fblindfireintolow") { s.blindFireIntoLow = std::clamp(asFloat(), 0.0f, 5.0f); return true; }
 			if (key == "fblindfireintotall") { s.blindFireIntoTall = std::clamp(asFloat(), 0.0f, 5.0f); return true; }
+			if (key == "ireloadsoundbuiltin") { s.reloadSoundBuiltin = std::clamp(asInt(), 0, 1); return true; }
+			if (key == "fposeweaponnoholster") { s.poseWeaponNoHolster = std::clamp(asFloat(), 0.0f, 1.4f); return true; }
+			if (key == "iblindfireretry") { s.blindFireRetry = std::clamp(asInt(), 0, 1); return true; }
 			if (key == "fblindfirelinger") { s.blindFireLinger = std::clamp(asFloat(), 0.0f, 5.0f); return true; }
 			if (key == "fblindfireoutlow") { s.blindFireOutLow = std::clamp(asFloat(), 0.0f, 5.0f); return true; }
 			if (key == "fblindfireouttall") { s.blindFireOutTall = std::clamp(asFloat(), 0.0f, 5.0f); return true; }
@@ -152,6 +171,7 @@ namespace Config
 			if (key == "fcovermaxinputlow") { s.coverMaxInputLow = std::clamp(asFloat(), 0.05f, 1.0f); return true; }
 			if (key == "fedgebrakedistancelow") { s.edgeBrakeDistanceLow = (std::max)(asFloat(), 0.05f); return true; }
 			if (key == "ireloadkey") { s.reloadKey = asInt(); return true; }
+			if (key == "fcoverpressgrace") { s.coverPressGrace = std::clamp(asFloat(), 0.0f, 1.0f); return true; }
 			if (key == "fcoverholdtime") { s.coverHoldTime = asFloat(); return true; }
 			if (key == "bpeek") { s.peek = asBool(); return true; }
 			if (key == "bpeekover") { s.peekOver = asBool(); return true; }
@@ -283,7 +303,7 @@ namespace Config
 		constexpr std::string_view kReleaseIgnored[] = {
 			"stestscript", "bquitaftertest", "srigarmfile", "sshotackfile", "scamblackbox", "ig2endstage", "ig2startstage", "it2startstage", "ip3set", "ip5mode",
 			"bstancespike", "brighold", "iposediagmask", "iequipfieldprobe", "iposeentryprobe", "igrapheventprobe", "iposeequipblock", "sposeequipblockevents",
-			"iposeweapondraw", "iposedrawreevaluate", "iaudioprobe", "iposeequippending", "bcameraflipondraw", "sjumpplans", "bjumprotation", "bmovesequence",
+			"iposeweapondraw", "iblindfireprobe", "iposedrawreevaluate", "iaudioprobe", "iposeequippending", "bcameraflipondraw", "sjumpplans", "bjumprotation", "bmovesequence",
 			"bautorewritestart", "iautorewritedelaysec", "bautoprobe", "bsenseonstop",
 			"ireloadkey", "iprobekey", "isensekey", "icameraflipkey", "iautorewritekey", "iswallowjumpkey", "izeromovekey", "ihalfmovekey", "iswallowmethodkey",
 		};

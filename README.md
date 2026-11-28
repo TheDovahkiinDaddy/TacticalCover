@@ -2,7 +2,7 @@
 
 Gears of War style third-person cover for Starfield: a native SFSE plugin.
 
-Walk into a wall and you take cover. Low cover, tall cover, aim over or around it, blind fire, reload and switch weapons without leaving cover, and swap shoulders (LT + A on a controller, X on the keyboard).
+Push toward a wall and press crouch (B on a controller, Ctrl on the keyboard) and you take cover; walking into cover without a press is an option in `TacticalCover.ini` (`iCoverTrigger=3`). Low cover, tall cover, aim over or around it, blind fire, reload and switch weapons without leaving cover, and swap shoulders (LT + A on a controller, X on the keyboard).
 
 - Download and full description: Nexus Mods (link on the release page)
 - Game: Starfield 1.16.244 (Steam) only. On any other version the plugin installs nothing and says so in its log.
@@ -20,6 +20,8 @@ xmake build TacticalCover
 ```
 
 The release target writes `TacticalCover.dll`; the player's settings are `data/release/TacticalCover.ini`. `xmake build CoverSF_tests` builds the engine-free tests in `tests/`.
+
+`src/Engine/ReloadDefaults.inc` and `src/Engine/WeaponGrips.inc` are generated from the game's own files, `src/ReleaseDefaults.inc` from the release settings, and `src/ConfigKeys.inc` by `tools/gen_config_dump.py`. The generated files are committed, so a build needs none of the generators.
 
 ## Layout
 

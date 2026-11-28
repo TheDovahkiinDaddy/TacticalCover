@@ -20,6 +20,7 @@
 #include "Engine/Frame.h"
 #include "Engine/FootIK.h"
 #include "Engine/WeaponDraw.h"
+#include "Engine/FireEnd.h"
 #include "Engine/Guard.h"
 #include "Engine/Input.h"
 #include "Engine/PlayerControl.h"
@@ -151,6 +152,16 @@ namespace Engine::Cover
 			int          stanceAtPress{ -1 };
 		};
 		HoldPress         s_hold;
+		// 1.0.3 (REFERENCE 25, rig set 105 D): a Sneak press made while the input pushed toward a wall, before the sensor had answered for that direction
+		struct PendingPress
+		{
+			bool   active{ false };
+			double since{ 0.0 };
+			int    stance{ -1 };
+			int    device{ 0 };
+		};
+		PendingPress      s_pendPress;
+		std::atomic<bool> s_pendSense{ false };  // the tick senses at once for a pending press
 		Core::AutoCover   s_auto;  // M1b, mode 3 (used with the mutex held)
 		bool              s_notifyFaulted{ false };
 		int               s_fixRequest{ -2 };  // a stance for the tick to set with a made-up press (-2 none); written by the hook
@@ -247,6 +258,7 @@ namespace Engine::Cover
 		void ClearHooks() noexcept
 		{
 			s_swallow = {};
+			s_pendPress = {};
 			s_lastPressId = 0;
 			s_checkPending = false;
 		}
@@ -325,6 +337,9 @@ namespace Engine::Cover
 				const auto taPlan = TallAim::OnAim(a_down, a_pressEdge);  // T5.2 tall pose: the side aim by the plugin's own events
 				bfPlan.swallow = taPlan.swallow;
 				bfPlan.resetHeld = taPlan.resetHeld;
+				if (a_down && taPlan.swallow && TallAim::DroppingAim()) {
+					BlindFire::NoteAimDropped();  // 1.0.3 (fix103): the aim did nothing, so a fire press must not pass to the game as an aimed shot
+				}
 			}
 			if (a_down && (cfg.poseDiagMask & 1) != 0 && CoverPose::Busy()) {
 				// A3 switch b: the machine is not told about the aim while a pose is on
@@ -400,12 +415,20 @@ namespace Engine::Cover
 
 			const auto decision = Core::DecideSneakPress(ctx);
 			++s_presses;
-			plan.swallow = decision.swallow;
-			if (decision.swallow) {
+			// 1.0.3: pushing toward something the sensor has not answered for yet (the push began a moment before the press): the press is swallowed and waits up
+			// to fCoverPressGrace for the answer; the tick takes cover, or makes the game's own crouch toggle when there is none
+			const bool deferred = decision.action == Core::PressAction::Nothing && cfg.coverPressGrace > 0.0f && (cfg.coverTrigger == 1 || cfg.coverTrigger == 3) && ctx.state == Core::CoverState::None && ctx.allowed && ctx.stance >= 0 &&
+				(ctx.stance == 0 || ctx.stance == 1) && ctx.moveMagnitude >= ctx.stickMin && !fresh.has_value();
+			if (deferred) {
+				s_pendPress = { true, now, ctx.stance, a_deviceType };
+				s_pendSense.store(true);
+			}
+			plan.swallow = decision.swallow || deferred;
+			if (plan.swallow) {
 				++s_swallowed;
 				AddSwallow(a_deviceType, a_idCode);
 			}
-			s_lastPressSwallowed = decision.swallow;
+			s_lastPressSwallowed = plan.swallow;
 
 			const auto from = s_machine.State();
 			if (decision.action == Core::PressAction::Enter && fresh && s_machine.RequestEnter(now, fresh->candidate, ctx.stance)) {
@@ -449,6 +472,9 @@ namespace Engine::Cover
 				fresh ? (fresh->candidate.kind == Core::CoverKind::None ? "found nothing" : (fresh->candidate.kind == Core::CoverKind::Low ? "LOW" : "HIGH")) : "no fresh answer",
 				fresh && fresh->candidate.kind != Core::CoverKind::None ? std::format(" (stand point {:.2f} m away, answer {:.2f} s old)", standDistance, now - fresh->time) : std::string(), ctx.stance, ctx.stanceBefore,
 				decision.wantedStance, plan.swallow ? "is swallowed" : "passes to the game");
+			if (deferred) {
+				COVER_DETAIL("COVER press #{}: the sensor has not answered for the pushed direction yet: the press is swallowed and waits up to {:.2f} s for it", s_presses, cfg.coverPressGrace);
+			}
 			return plan;
 		}
 
@@ -1316,6 +1342,18 @@ namespace Engine::Cover
 					s_poseStancePending = -1;
 					s_fix.active = false;
 				}
+				if (pe == CoverPose::Event::Restored && CoverPose::TakeRetakeCrouch()) {
+					Core::CoverState ms{};
+					{
+						std::lock_guard lock(s_mutex);
+						ms = s_machine.State();
+					}
+					if (ms == Core::CoverState::InCover || ms == Core::CoverState::Peeking) {
+						WantStance(1, now, "the pose is taken again: crouched in between");
+					} else {
+						COVER_DETAIL("COVER: the cover was left during the retake (state {}): no crouch in between (fix103 D2)", Core::ToString(ms));
+					}
+				}
 				if (pe == CoverPose::Event::Restored && s_poseStancePending >= 0) {
 					const int pending = s_poseStancePending;
 					s_poseStancePending = -1;
@@ -1440,11 +1478,12 @@ namespace Engine::Cover
 						const bool  sideL = CoverPose::VarValue("iSyncRightLeft") > 0.5;
 						const auto& fs = Frame::Latest();
 						const bool  wantOff = posedF && fs.valid && !fs.paused && (mode == 2 || (mode == 1 && sideL)) && s_machine.State() == Core::CoverState::InCover;
-						ScopeAim::Tick(now, fs.cameraIndex == RE::CameraStates::kThirdPerson, s_aimHeld);  // W4 (iPoseScopeAim 2)
+						ScopeAim::Tick(now, fs.cameraIndex, s_aimHeld);  // W4 (iPoseScopeAim 2)
 						if (ScopeAim::TakeNotice()) {
 							Notify(std::format("{}: scoped weapon, no aim from cover", Config::DisplayName()).c_str());
 						}
 						GraphEvents::Tick(now, posedF);  // W5 (iGraphEventProbe / iPoseEquipBlock; 0 = nothing installed)
+						FireEnd::Tick(now, posedF);  // 1.0.1: the shot-finished mark the cover fire clips lack (iPoseFireEnd 0 does nothing)
 						WeaponDraw::Tick(now, posedF);  // spike W2 (rig only: iPoseWeaponDraw 0 does nothing)
 						if (wantOff && !s_fikOff) {
 							if (FootIK::Set(false, sideL ? "the pose stands on the mirrored side" : "the pose")) {
@@ -1628,6 +1667,68 @@ namespace Engine::Cover
 				}
 			}
 
+			// 1.0.3 (REFERENCE 25, rig set 105 D): the Sneak press that waits for the sensor's answer (Cover::OnButton). Cover when the answer is cover in reach while
+			// the input still pushes; the game's own crouch toggle, made by the plugin, when the answer is nothing, the input is let go, cover is not allowed or the
+			// time runs out. The real press was swallowed, so exactly one of the two happens.
+			{
+				int         toggleTo = -1;
+				const char* toggleWhy = "";
+				{
+					std::lock_guard lock(s_mutex);
+					if (s_pendPress.active) {
+						float            pmag = 0.0f;
+						const Core::Vec2 pdir = CurrentIntent(pmag);
+						const auto       pfresh = s_cache.Fresh(now, cfg.candidateMaxAge, pdir, cfg.candidateMaxTurnDeg);
+						const double     waited = now - s_pendPress.since;
+						float            psd = 1e9f;
+						if (pfresh && pfresh->candidate.kind != Core::CoverKind::None) {
+							const auto& sp = pfresh->candidate.standPoint;
+							psd = std::sqrt((sp.x - a_snap.position.x) * (sp.x - a_snap.position.x) + (sp.y - a_snap.position.y) * (sp.y - a_snap.position.y));
+						}
+						if (s_machine.State() != Core::CoverState::None) {
+							s_pendPress.active = false;
+							COVER_DETAIL("COVER press waiting: the cover state is {} already: nothing more to do", Core::ToString(s_machine.State()));
+						} else if (pfresh && pfresh->candidate.kind != Core::CoverKind::None && psd <= cfg.enterMaxDistance && pmag >= cfg.coverStickMin && allowedNow) {
+							const int before = s_pendPress.stance;
+							s_pendPress.active = false;
+							if (s_machine.RequestEnter(now, pfresh->candidate, before)) {
+								++s_entered;
+								++s_coverId;
+								s_lostCount = 0;
+								s_tf = Core::TrackFilter{};
+								s_lastSide = 0;
+								s_filter = FilterData{};
+								Note(now, Core::CoverState::None, Core::CoverState::Entering, "the Sneak press (it waited for the sensor)");
+								s_cache.Clear();
+								const int wanted = s_machine.WantedStance();
+								s_checkPending = true;
+								s_checkAt = now + static_cast<double>(cfg.stanceCheckTime) + 0.9;
+								s_checkWanted = wanted;
+								s_checkBefore = before;
+								s_checkLabel = "enter (the press waited)";
+								if (wanted >= 0 && stance != wanted) {
+									s_fixRequest = wanted;
+								}
+								COVER_DETAIL("COVER press waiting: the sensor answered {:.2f} s after the press: {} cover, stand point {:.2f} m away: cover is taken; stance {} before the press, the cover wants {}", waited,
+									s_machine.Candidate().kind == Core::CoverKind::Low ? "LOW" : "HIGH", psd, before, wanted);
+							} else {
+								toggleTo = before == 1 ? 0 : 1;
+								toggleWhy = "the machine refused the cover";
+								COVER_DETAIL("COVER press waiting: {}: the plugin makes the game's crouch toggle (stance {} -> {})", toggleWhy, before, toggleTo);
+							}
+						} else if ((pfresh && pfresh->candidate.kind == Core::CoverKind::None) || (pfresh && psd > cfg.enterMaxDistance) || pmag < cfg.coverStickMin || !allowedNow || waited >= static_cast<double>(cfg.coverPressGrace)) {
+							toggleTo = s_pendPress.stance == 1 ? 0 : 1;
+							toggleWhy = pfresh ? "the sensor found no cover in reach" : (pmag < cfg.coverStickMin ? "the input was let go" : (!allowedNow ? "cover is not allowed now" : "no answer in time"));
+							COVER_DETAIL("COVER press waiting: {} after {:.2f} s: the plugin makes the game's crouch toggle (stance {} -> {})", toggleWhy, waited, s_pendPress.stance, toggleTo);
+							s_pendPress.active = false;
+						}
+					}
+				}
+				if (toggleTo >= 0) {
+					WantStance(toggleTo, now, "the Sneak press found no cover: the game's crouch toggle");
+				}
+			}
+
 			// the drift correction: removes small drift that movement input caused. Not a leash: only while the player is on the ground (any "not allowed"
 			// reading, airborne among them, has reset the state already), only below fMaxDeviation, never in the tick of a shove
 			if (cfg.coverMove && correction.needed && !s_move2.active && !shovedNow && !(CoverPose::Busy() && CoverPose::GetInfo().state != CoverPose::State::Posed) && state == Core::CoverState::InCover && s_machine.State() == Core::CoverState::InCover && allowedNow && in.deviation <= cfg.machineCfg.maxDeviation) {
@@ -1738,6 +1839,9 @@ namespace Engine::Cover
 			const bool       pushed = magnitude >= cfg.coverStickMin;
 			const bool       senseNow = ((cfg.coverTrigger == 1 || cfg.coverTrigger == 3) && pushed) || ((cfg.coverTrigger == 0 || cfg.coverTrigger == 2) && yawOk);
 			const Core::Vec2 senseDir = (pushed || cfg.coverTrigger == 1 || cfg.coverTrigger == 3) ? dir : Core::Vec2{ std::sin(yaw), std::cos(yaw) };  // modes 0 and 2: along the view when nothing is pushed
+			if (s_pendSense.exchange(false)) {
+				s_nextFind = 0.0;  // 1.0.3: a press waits for this answer
+			}
 			if (senseNow && nowState == Core::CoverState::None && allowedNow && yawOk && WorldProbe::Available() && !sensor.Busy() && now >= s_nextFind) {
 				sensor.SetSettings(CoverSense::Settings());
 				s_queryIsTrack = false;

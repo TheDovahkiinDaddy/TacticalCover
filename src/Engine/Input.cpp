@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Engine/Camera.h"
 #include "Engine/BlindFire.h"
+#include "Engine/FireEnd.h"
 #include "Engine/CoverPose.h"
 #include "Engine/Cover.h"
 #include "Engine/Frame.h"
@@ -954,6 +955,13 @@ namespace Engine::Input
 						}
 						if (firePlan.resetHeld) {
 							SetFloat(a_undo, &be.heldDownSecs, 0.0f);
+						}
+						if (!firePlan.swallow) {  // 1.0.1: what the game sees of the fire control
+							if (down && (pressEdge || firePlan.resetHeld)) {
+								FireEnd::NotePress(Frame::Now());
+							} else if (!down) {
+								FireEnd::NoteRelease(Frame::Now());
+							}
 						}
 					}
 					if (action == Core::Action::Sneak || action == Core::Action::Jump || action == Core::Action::Sprint) {

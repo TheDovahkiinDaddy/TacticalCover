@@ -32,6 +32,7 @@ namespace Config
 		std::string shotAckFile{};  // g2 script: file whose appearance means "the screenshot is taken" (empty: g2_shot_ack.txt next to the DLL)
 		int         t2StartStage{ 1 };  // t2 script: first stage after "ready" (1 = everything; 5 = the sensor stages only)
 		int         reloadKey{ 0x69 };   // iReloadKey: Numpad 9 re-reads the INI (T3.5)
+		float       coverPressGrace{ 0.0f };  // fCoverPressGrace (1.0.3): a Sneak press while pushing toward a wall before the sensor has answered waits this long for the answer (0 = off: the press is the game's crouch)
 		float       coverHoldTime{ 0.25f };  // fCoverHoldTime: iCoverTrigger 2: the Sneak control held this long takes cover
 		std::string rigArmFile{};            // sRigArmFile: a rig script (sTestScript) and the quit run only when this file exists and is younger than 3 minutes at load; else "rig state found, not armed: ignored"
 		bool        quitAfterTest{ false };  // set Main::quitGame after TEST COMPLETE (unverified, see Engine/Offsets.h)
@@ -143,8 +144,10 @@ namespace Config
 	float tallAutoTurnMargin{ 0.25f };  // fTallAutoTurnMargin: with both ends in range the other end must be nearer by this much
 	float poseCornerEdge{ 0.50f };      // fPoseCornerEdge: at the start of the corner aim the actor slides along the wall to this distance from the open end (the body then ends 0.31 m beyond the end); 0 = no slide
 	bool  poseCornerShoulder{ true };   // bPoseCornerShoulder: while the corner aim is on the camera is on the open side's shoulder; the player's own choice comes back after it
+	float poseCornerConeWall{ 0.0f };   // fPoseCornerConeWall (1.0.1): degrees the view may turn toward the wall while the corner aim is held (0 = fPoseCornerCone); beyond about 40 the shot goes into the cover
 	float poseCornerCone{ 55.0f };      // fPoseCornerCone (the same spike): degrees either side of the held heading the view may turn while the aim is held (the weapon follows the crosshair within about 60; 0 = no limit)
 	bool  poseCornerCamera{ true };     // bPoseCornerCamera (the same spike): the camera's pivot goes with the body (COM bone minus Root bone) while the heading is held
+		float poseExitCheckAt{ 0.27f };     // fPoseExitCheckAt (1.0.1): seconds after a leave without the exit clip at which the graph is checked for the freeze and the remedy applied (0.27 = the value of card M4b; REFERENCE 23.6: a clean exit has risen by 0.0006 at +0.13 s)
 		int   poseExitRemedy{ 1 };          // iPoseExitRemedy (card M4b): what a leave without the exit clip does when the graph is frozen 0.27 s later (0 nothing, 1 ExitCover, 2 CoverEnd again, 3 the engine's exit function, 4 the own archetype again, 5 the weapon cycle at once)
 		int   poseExitVariant{ 0 };         // iPoseExitVariant (card M4b, a diagnostic): events sent with CoverEnd on the leave (0 CoverEnd only, 1 CoverEnd then ExitCover, 2 ExitCover then CoverEnd, 3 the engine's exit function then CoverEnd, 4 CoverEnd twice, 5 CoverEnd, ExitCover, CoverEnd)
 		int   poseExitClip{ 1 };            // iPoseExitClip: 0 = the engine's exit function (the exit clip, a quarter turn); 1 = no exit clip: CoverEnd is sent to the graph, the stance field is written 0, the own archetype is asked for in the same tick (REFERENCE 22.19)
@@ -165,6 +168,9 @@ namespace Config
 		bool  poseBlindFire{ true };        // bPoseBlindFire: in the pose the fire control without the aim plays blind fire (T5.4)
 		float blindFireIntoLow{ 0.80f };    // fBlindFireIntoLow: the Into clip of BlindFireOverStart (low cover, stance 3), seconds
 		float blindFireIntoTall{ 0.90f };   // fBlindFireIntoTall: BlindFireStart (tall cover, stance 5)
+		int   reloadSoundBuiltin{ 0 };      // iReloadSoundBuiltin (1.0.2): 1 = a reload in cover uses the game's own sounds of that weapon from a built-in table (no learn needed)
+		float poseWeaponNoHolster{ 0.0f };  // fPoseWeaponNoHolster (1.0.2): seconds after a switch in cover; a weapon whose model hangs on no holster node (a pistol) is drawn then (0 = off)
+		int   blindFireRetry{ 0 };          // iBlindFireRetry (1.0.1): 1 = the first blind shot is pressed again by the plugin when the graph refused it (needs the graph hook: iPoseFireRepeat 1)
 		float blindFireLinger{ 0.80f };     // fBlindFireLinger: the mode stays this long after the release
 		float blindFireOutLow{ 1.17f };     // fBlindFireOutLow: the Out clip, an aim press during blind fire waits for it
 		float blindFireOutTall{ 1.07f };    // fBlindFireOutTall
@@ -220,13 +226,27 @@ namespace Config
 	int   poseNoRepeat{ 0 };       // [Cover] iPoseNoRepeat (23.36): 1 = after the first stance call no repeat call is made; when 0.5 s later the cover state is not there the session ends as a failed one does (the next begins by itself if the player still pushes into the wall); 0 (default) = up to three calls
 	float poseWaitByteMax{ 1.5f }; // [Cover] fPoseWaitByteMax (23.32): the longest the byte is waited for, seconds
 	int   poseEntryProbe{ 0 };     // [Cover] iPoseEntryProbe (23.32, rig only): 1 = every frame from the pose's begin to the pose or the leave the bytes at middleHigh + 0x585 and + 0x586, bIsExitingCover, the boom node's y and the weapon bits are logged (POSE PROBE)
+	int   poseExitEquip{ 0 };      // [Cover] iPoseExitEquip (1.0.1): 1 = on the way out of the pose the owed-equip byte (middleHigh + 0x586) is written back to 0, so the engine does not send the graph Equip half a second after the leave (the draw motion replayed with the weapon in the hands)
 	int   poseEquipPending{ 0 };   // [Cover] iPoseEquipPending (23.25): 1 = while the pose is on a byte at middleHigh + 0x586 that reads 1 is written 0
 	int   graphEventProbe{ 0 };    // [Cover] iGraphEventProbe (23.23, rig only): 2 = as 1 and the call stack of every Equip, InitializeGunGraph and InstantInitializeGunGraph that is not the plugin's own (23.24); 1 = hook the player's graph holder and log the events around every weapon key change
 	int   poseEquipBlock{ 0 };     // [Cover] iPoseEquipBlock (23.23): 1 = while the pose is Posed the events of sPoseEquipBlockEvents are not passed to the player's graph
 	std::string equipBlockEvents;  // [Cover] sPoseEquipBlockEvents: comma separated event names
+	int   poseFireRepeat{ 0 };     // [Cover] iPoseFireRepeat (1.0.1): 1 = in the pose a tap of the fire control that the engine does not answer with a fire event, within fPoseFireRepeatWindow of the last single shot, gets the graph event FireSingleStart from the plugin (its clip's own WeaponFire mark fires the round); needs the hook on the player's graph holder; 0 = nothing
+	float poseFireRepeatWait{ 0.06f };    // [Cover] fPoseFireRepeatWait: how long after the press the engine's own event is waited for
+	float poseFireRepeatMinGap{ 0.0f };  // [Cover] fPoseFireRepeatMinGap (1.0.3): the repeat never fires sooner than this after the last single shot (a press inside it waits when the gap ends within 0.15 s, else it is dropped); 0 = off
+	float poseFireRepeatWindow{ 1.20f };  // [Cover] fPoseFireRepeatWindow: only this long after the last single shot (the longest cover FireSingle clip is 1.07 s)
+	int   poseFireEnd{ 0 };        // [Cover] iPoseFireEnd (1.0.1): 1 = after each release of the fire control in the pose the game's own WeaponFireEnd handler is called for the player, so a semi-automatic weapon fires as fast as it is tapped; 0 = nothing
+	float poseFireEndDelay{ 0.10f };  // [Cover] fPoseFireEndDelay: not sooner than this after the press (the plain clip's own mark comes one or two frames after the round)
+	int   blindFireProbe{ 0 };     // [Cover] iBlindFireProbe (1.0.1, rig only): 1 = while blind fire is not idle the Weapon node's world position and the skeleton root's are logged every 0.04 s
 	int   poseWeaponDraw{ 0 };     // [Cover] iPoseWeaponDraw (spike W2, rig only): 1 = after the weapon in the hands changed in the pose the game's own weapon-draw work is called once with the player; 0 (default, the play state) = nothing
+	int   scopeLearnStates{ 0 };     // [Cover] iScopeLearnStates (1.0.3, Core::ScopeLearn): 0 = the old rule (any camera state but third person under the aim marks at once); bit 1 = a view in first person that comes back to third person with the aim; bit 2 = iron sights too
+	float scopeLearnReturn{ 1.0f };  // [Cover] fScopeLearnReturn (1.0.3): the camera must be back in third person this long after the aim was let go
+	float scopeUnlearnAim{ 0.0f };   // [Cover] fScopeUnlearnAim (1.0.3): a marked weapon aimed in third person this long outside the pose loses its mark (0 = never)
 	int   scopeSource{ 3 };        // [Cover] iScopeSource (23.22): how a weapon is known to have a scope for iPoseScopeAim 2: bit 1 the graph variable bHasScope (cached per weapon outside the pose), bit 2 learning (the camera left third person while the aim control was held)
 	int   poseScopeAim{ 0 };       // [Cover] iPoseScopeAim (23.21, 23.22): 2 = the aim is locked in the pose while the weapon in the hands has a scope (the aim control does not reach the game, no aim of the plugin's own); 1 = while the pose is Posed and the aim control is held, the camera leaving third person (a scope view) does not end the cover; if the aim control is up and the camera is still not third person after 1.0 s, the guard applies again
+	int   poseGripRetake{ 0 };     // [Cover] iPoseGripRetake (1.0.3): 1 = after a switch between a pistol and a rifle in cover the pose is taken again, so its holding and reload animations are the new weapon's
+	int   poseGripHeavy{ 0 };      // [Cover] iPoseGripHeavy (1.0.3): 1 = a switch to a heavy weapon (grip 3) in cover is retaken too (iPoseGripRetake)
+	int   poseSwapRefresh{ 0 };    // [Cover] iPoseSwapRefresh (1.0.3): after a switch in cover, 1 = ChangeAnimArchetype(player, null) once more; 2 = the pose is left and taken again
 	int   poseDrawReevaluate{ 0 }; // [Cover] iPoseDrawReevaluate (23.21, rig only): 0.1 s after the draw call the player's graph gets the event ReevaluateGraphState once
 	float poseWeaponDrawDelay{ 0.10f };  // [Cover] fPoseWeaponDrawDelay: seconds after the key change before the call (the Weapon node must have lost its model; give up after 1.0 s)
 	int   poseFootIKLow{ 0 };     // [Cover] iPoseFootIKLow (23.16): the same for the low pose

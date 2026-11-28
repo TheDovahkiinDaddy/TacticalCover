@@ -1,5 +1,6 @@
 #include "Engine/BlindFire.h"
 
+#include <cmath>
 #include <mutex>
 
 #include "Config.h"
@@ -8,6 +9,9 @@
 #include "Engine/Input.h"
 #include "Engine/TallAim.h"
 #include "Engine/Frame.h"
+#include "Engine/WeaponDraw.h"
+#include "Engine/FireEnd.h"
+#include "Engine/GraphEvents.h"
 
 namespace Engine::BlindFire
 {
@@ -20,6 +24,10 @@ namespace Engine::BlindFire
 		bool       s_endReq{ false };
 		double     s_tIntoOver{ 0.0 };
 		bool       s_aimDown{ false };
+		// 1.0.1 (REFERENCE 25, run Y): the first shot after Into can be refused by the graph (the Eon's FireAutoStart 0.58 s after the press). iBlindFireRetry: when no fire event of the
+		// engine's own was accepted 0.07 s after that press, a fire press of the plugin's own follows, at most three, 0.09 s apart.
+		double     s_firstShotAt{ -1.0 }, s_lastTry{ 0.0 };
+		int        s_tries{ 0 };
 		bool       s_pendingShot{ false };  // the control was let go during Into: one fire press of our own when Into ends
 		int        s_dev{ 0 }, s_id{ 0 };
 		double     s_shotEnd{ 0.0 };
@@ -137,6 +145,7 @@ namespace Engine::BlindFire
 					plan.swallow = true;
 				} else {
 					st = State::Firing;
+					s_firstShotAt = -1.0;  // a press of the player's own: no retry of the first shot any more
 					++s_info.passedInLinger;
 					COVER_DETAIL("BLIND FIRE: a press {:.2f} s after the release passes straight to the game (the mode is on)", now - s_info.tRelease);
 				}
@@ -152,6 +161,9 @@ namespace Engine::BlindFire
 					st = State::Firing;
 					++s_info.freed;
 					s_info.tFreed = now;
+					s_firstShotAt = now;
+					s_lastTry = now;
+					s_tries = 0;
 					plan.resetHeld = true;
 					COVER_DETAIL("BLIND FIRE: Into is over, {:.3f} s after the press: the held control is passed to the game as a fresh press (device and id of the real control)", now - s_info.tPress);
 				} else {
@@ -175,6 +187,12 @@ namespace Engine::BlindFire
 			COVER_DETAIL("BLIND FIRE: the release passes to the game; the mode stays for {:.2f} s", cfg.blindFireLinger);
 		}
 		return plan;
+	}
+
+	void NoteAimDropped()
+	{
+		std::lock_guard lock(s_mutex);
+		s_aimDown = false;
 	}
 
 	Plan OnAim(const bool a_down, const bool a_pressEdge)
@@ -221,6 +239,17 @@ namespace Engine::BlindFire
 			}
 			return;
 		}
+		if (Config::Get().blindFireProbe != 0 && (s_info.state != State::Idle || a_now - s_info.tEndSent < 1.5)) {
+			static double s_tProbe{ 0.0 };
+			if (a_now - s_tProbe >= 0.04) {
+				s_tProbe = a_now;
+				float w[3]{}, r[3]{};
+				if (WeaponDraw::NodeWorldPos("Weapon", w) && WeaponDraw::NodeWorldPos(nullptr, r)) {
+					REX::INFO("BF PROBE t={:+.3f} s after the press, state {}: Weapon ({:.3f},{:.3f},{:.3f}) root ({:.3f},{:.3f},{:.3f}) -> Weapon above the root {:+.3f} m, {:.3f} m from it in the plane", a_now - s_info.tPress, ToString(s_info.state), w[0], w[1], w[2], r[0], r[1], r[2],
+						w[2] - r[2], std::sqrt((w[0] - r[0]) * (w[0] - r[0]) + (w[1] - r[1]) * (w[1] - r[1])));
+				}
+			}
+		}
 		if (s_startReq) {
 			s_startReq = false;
 			if (Send(s_low ? "BlindFireOverStart" : "BlindFireStart")) {
@@ -238,9 +267,33 @@ namespace Engine::BlindFire
 		if (s_pendingShot && s_info.state == State::Linger && a_now >= s_tIntoOver) {
 			s_pendingShot = false;
 			Input::RequestMadeFire(s_dev, s_id, 0.15f);
+			FireEnd::NotePress(a_now);  // 1.0.1: the plugin's own press is a press too; its release comes 0.15 s later
+			FireEnd::NoteRelease(a_now + 0.17);
 			++s_info.madeShots;
 			s_shotEnd = a_now + 0.25;
+			s_firstShotAt = a_now;
+			s_lastTry = a_now;
+			s_tries = 0;
 			COVER_DETAIL("BLIND FIRE: Into is over {:.3f} s after the press: the lost tap fires once (a fire press of the plugin's own for 0.15 s)", a_now - s_info.tPress);
+		}
+		if (s_firstShotAt > 0.0) {
+			const auto ef = GraphEvents::GetEngineFire();
+			if (Config::Get().blindFireRetry == 0 || !ef.hooked || (s_info.state != State::Firing && s_info.state != State::Linger) || ef.single >= s_firstShotAt - 0.01 || ef.automatic >= s_firstShotAt - 0.01) {
+				s_firstShotAt = -1.0;
+			} else if (a_now - s_lastTry >= (s_tries == 0 ? 0.07 : 0.09)) {
+				if (s_tries >= 3) {
+					COVER_DETAIL("BLIND FIRE: iBlindFireRetry: no fire event of the engine's after three presses of the plugin's own: given up");
+					s_firstShotAt = -1.0;
+				} else {
+					++s_tries;
+					s_lastTry = a_now;
+					Input::RequestMadeFire(s_dev, s_id, 0.08f);
+					FireEnd::NotePress(a_now);
+					FireEnd::NoteRelease(a_now + 0.10);
+					s_shotEnd = (std::max)(s_shotEnd, a_now + 0.25);
+					COVER_DETAIL("BLIND FIRE: iBlindFireRetry: the first shot got no fire event from the engine {:.3f} s after its press: a fire press of the plugin's own, try {}", a_now - s_firstShotAt, s_tries);
+				}
+			}
 		}
 		if (s_info.state == State::Linger && !s_pendingShot && a_now - s_info.tRelease >= static_cast<double>(Config::Get().blindFireLinger) && a_now >= s_tIntoOver && a_now >= s_shotEnd) {
 			s_info.state = State::Idle;

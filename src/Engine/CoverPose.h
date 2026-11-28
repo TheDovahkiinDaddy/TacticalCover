@@ -65,6 +65,12 @@ namespace Engine::CoverPose
 	// Called from the cover tick, every logic step.
 	[[nodiscard]] Event Tick(const Inputs& a_in);
 
+	// 1.0.3: the weapon changed to one whose animations the pose does not have: leave the pose; the machine stays in cover and the pose is taken again
+	// a_how: 2 = as any leave; 3 = the player crouches (sneaks) while the pose is off; 4 = only the archetype goes back and is cleared again: no CoverEnd, the stance field stays
+	void Retake(const char* a_why, int a_how);
+	[[nodiscard]] std::uint32_t PoseWeapon();  // the weapon in the hands when the running pose set the animations up (0 = unknown)
+	[[nodiscard]] bool TakeRetakeCrouch();  // true once after a retake of kind 3 reached the own graph
+
 	// Everything back in this call (the exit function, the archetype, the hold, the camera offset). Safe to call in any state.
 	void HardReset(const char* a_why);
 

@@ -763,6 +763,7 @@ namespace Engine::Camera
 		std::atomic<bool>  s_chOn{ false };
 		std::atomic<float> s_chHeading{ 0.0f };
 		std::atomic<float> s_chCone{ 0.0f };
+		std::atomic<float> s_chConeNeg{ 0.0f };  // 1.0.1: the limit to the left of the held heading (s_chCone is the one to the right)
 		std::atomic<int>   s_chWrites{ 0 }, s_chClamps{ 0 }, s_chCorr{ 0 }, s_chLate{ 0 };
 		std::atomic<float> s_chMaxDev{ 0.0f }, s_chLateMax{ 0.0f };
 
@@ -835,8 +836,9 @@ namespace Engine::Camera
 						while (d < -3.14159265f) {
 							d += 6.2831853f;
 						}
-						if (std::fabs(d) > cone) {
-							float ny = c + (d > 0.0f ? cone : -cone);
+						const float coneNeg = s_chConeNeg.load() > 0.0f ? s_chConeNeg.load() : cone;
+						if (d > cone || d < -coneNeg) {
+							float ny = c + (d > 0.0f ? cone : -coneNeg);
 							while (ny >= 6.2831853f) {
 								ny -= 6.2831853f;
 							}
@@ -2077,8 +2079,9 @@ namespace Engine::Camera
 		}
 	}
 
-	void SetCornerHold(const bool a_on, const float a_heading, const float a_cone) noexcept
+	void SetCornerHold(const bool a_on, const float a_heading, const float a_cone, const float a_coneLeft) noexcept
 	{
+		s_chConeNeg.store(a_coneLeft);
 		if (a_on != s_chOn.load()) {
 			COVER_DETAIL("M4b corner hold in the camera hook: {} (heading {:.1f} deg, cone {:.0f} deg; frames so far: {} writes, {} yaw clamps)", a_on ? "ON" : "off", a_heading * 57.29578f, a_cone * 57.29578f, s_chWrites.load(), s_chClamps.load());
 		}

@@ -49,7 +49,7 @@ int RunReleaseConfigTests()
 	{
 		const auto s = Release("");
 		CHECK(s.enabled && s.cover);
-		CHECK(s.coverTrigger == 3);
+		CHECK(s.coverTrigger == 1);  // 1.0.3: cover only by the crouch control (m4b13 had 3)
 		CHECK(s.coverPoses && s.poseTall && s.coverCamera);
 		CHECK(s.autoCoverTall == 2);
 		CHECK(s.autoCoverTime == 0.30f && s.autoCoverTimeDrawn == 0.05f);
@@ -67,6 +67,14 @@ int RunReleaseConfigTests()
 		CHECK(s.shoulderKey == 0x58);
 		CHECK(s.reloadKey == 0 && s.probeKey == 0 && s.senseKey == 0 && s.cameraFlipKey == 0);
 		CHECK(s.autoRewriteKey == 0 && s.swallowJumpKey == 0 && s.zeroMoveKey == 0 && s.halfMoveKey == 0 && s.swallowMethodKey == 0);
+		// 1.0.1 to 1.0.3 (fix103 release_consistency: none of these was asserted before)
+		CHECK(s.blindFireIntoLow == 0.55f && s.blindFireLinger == 2.0f);
+		CHECK(s.poseFireRepeat == 1 && s.poseExitCheckAt == 0.15f && s.poseExitEquip == 2);
+		CHECK(s.poseCornerEdge == 0.30f && s.poseCornerConeWall == 35.0f);
+		CHECK(s.reloadSoundBuiltin == 1 && s.poseWeaponNoHolster == 0.5f);
+		CHECK(s.poseGripRetake == 1 && s.poseGripHeavy == 1 && s.coverPressGrace == 0.30f && s.shoulderPadTrigger == 0.5f);
+		CHECK(s.scopeLearnStates == 1 && s.scopeUnlearnAim == 1.0f && s.scopeLearnReturn == 1.0f);
+		CHECK(s.poseFireRepeatMinGap == 0.12f);
 		// nothing of the rig
 		CHECK(s.testScript.empty() && !s.quitAfterTest && s.rigArmFile.empty());
 		CHECK(s.graphEventProbe == 0 && s.poseEntryProbe == 0 && s.equipFieldProbe == 0 && s.audioProbe == 0);
@@ -97,6 +105,11 @@ int RunReleaseConfigTests()
 		CHECK(report.unknown.size() == 1 && report.ignored.empty());
 		CHECK(s.fullLog);              // the development default: the full log
 		CHECK(!s.shoulderPadChord);    // the development default: the chord off (CoverSF.ini decides)
+	}
+
+	// 1.0.3: a player who wants walking into cover back sets iCoverTrigger=3 in the INI, and the release reads it
+	{
+		CHECK(Release("[Cover]\niCoverTrigger=3\n").coverTrigger == 3);
 	}
 
 	// the dump names every key once and reads the field it should

@@ -53,6 +53,9 @@ namespace Engine::GraphEvents
 		std::vector<std::string> s_blockNames;
 		std::string           s_blockNamesFrom;
 		thread_local bool     t_own{ false };
+		std::atomic<double>   s_swapUntil{ -1.0 };  // 1.0.1: iPoseExitEquip 2
+		std::atomic<int>      s_swaps{ 0 };
+		std::atomic<double>   s_engSingle{ -1.0 }, s_engAuto{ -1.0 }, s_engReload{ -1.0 };  // 1.0.1: the engine's own fire and reload events
 
 		using Capture_t = unsigned short (*)(unsigned long, unsigned long, void**, unsigned long*);
 		Capture_t s_capture{ nullptr };
@@ -175,11 +178,27 @@ namespace Engine::GraphEvents
 				e.ret = 0;
 				++s_blocked;
 				s_lastBlockT = now;
+			} else if (!e.own && now < s_swapUntil.load() && std::strcmp(e.name.data(), "Equip") == 0) {
+				static const RE::BSFixedString s_instant{ "InstantInitializeGunGraph" };
+				ret = s_orig(a_this, s_instant);
+				e.ret = ret ? 1 : 0;
+				e.blocked = true;  // logged as not passed; the instant event went in its place
+				++s_swaps;
 			} else {
 				ret = s_orig(a_this, a_event);
 				e.ret = ret ? 1 : 0;
 			}
 			++s_seen;
+			if (!e.own && e.ret == 1) {
+				const char* nm = e.name.data();
+				if (std::strcmp(nm, "FireSingleStart") == 0) {
+					s_engSingle.store(now);
+				} else if (std::strcmp(nm, "FireAutoStart") == 0) {
+					s_engAuto.store(now);
+				} else if (std::strcmp(nm, "ReloadStart") == 0) {
+					s_engReload.store(now);
+				}
+			}
 			if (Config::Get().graphEventProbe != 0 || block) {
 				std::lock_guard lock(s_mutex);
 				s_ring[s_head] = e;
@@ -253,7 +272,7 @@ namespace Engine::GraphEvents
 	void Tick(const double a_now, const bool a_posed)
 	{
 		const auto& cfg = Config::Get();
-		if ((cfg.graphEventProbe == 0 && cfg.poseEquipBlock == 0) || s_faulted.load() || !cfg.enabled) {
+		if ((cfg.graphEventProbe == 0 && cfg.poseEquipBlock == 0 && cfg.poseFireRepeat == 0 && cfg.poseExitEquip != 2) || s_faulted.load() || !cfg.enabled) {
 			s_blockOn = false;
 			return;
 		}
@@ -302,5 +321,27 @@ namespace Engine::GraphEvents
 			s_winFrom = a_now;
 			s_winUntil = a_now + 1.5;
 		}
+	}
+
+	void OpenWindow(const double a_now, const double a_until)
+	{
+		s_tKey = a_now;
+		s_winFrom = a_now;
+		s_winUntil = a_until;
+	}
+
+	EngineFire GetEngineFire()
+	{
+		return { s_engSingle.load(), s_engAuto.load(), s_engReload.load(), s_installed };
+	}
+
+	void SwapEquipUntil(const double a_until)
+	{
+		s_swapUntil.store(a_until);
+	}
+
+	int EquipSwaps()
+	{
+		return s_swaps.load();
 	}
 }

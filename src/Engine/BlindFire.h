@@ -42,6 +42,8 @@ namespace Engine::BlindFire
 	[[nodiscard]] Plan OnFire(bool a_down, bool a_pressEdge, int a_device, int a_id);
 	// hook side, every aim event (a_down = value above 0.3): the plan for this event
 	[[nodiscard]] Plan OnAim(bool a_down, bool a_pressEdge);
+	// 1.0.3 (fix103): the aim press was dropped by the tall aim: a fire press is judged as without the aim (not passed to the game from a stance with no fire clip)
+	void NoteAimDropped();
 	// tick side: sends the events, resets when the pose is gone
 	void Tick(double a_now);
 	// everything idle (a leave, a hard reset); no event is sent

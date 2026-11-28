@@ -6,6 +6,7 @@
 #include <set>
 
 #include "Config.h"
+#include "Core/ScopeLearn.h"
 #include "Engine/AudioProbe.h"
 #include "Engine/CoverPose.h"
 #include "Engine/PlayerControl.h"
@@ -38,6 +39,9 @@ namespace Engine::ScopeAim
 		bool                             s_noticeShown{ false };
 		std::set<std::uint32_t>          s_disagreeLogged;
 		Info                             s_info;
+		Core::ScopeLearn                 s_learner;    // 1.0.3: iScopeLearnStates != 0
+		bool                             s_sighted{ false };  // iIsSighted > 0.5 at the last read
+		std::set<std::uint32_t>          s_lockLogged;  // one quiet-log line per weapon per session when its aim is held back
 
 		[[nodiscard]] bool PoseOn() { return CoverPose::Active(); }
 	}
@@ -138,6 +142,12 @@ namespace Engine::ScopeAim
 				++s_info.locks;
 			}
 			COVER_DETAIL("SCOPE AIM: the aim press is held back: weapon 0x{:08X} has a scope (by {}), the pose is {}; no aim from cover", s_key, s_byVar ? "bHasScope" : "learning", CoverPose::ToString(CoverPose::GetInfo().state));
+			{
+				std::lock_guard lock(s_mutex);
+				if (s_lockLogged.insert(s_key).second) {
+					REX::INFO("SCOPE AIM: the aim is locked in cover for weapon 0x{:08X}: it is known to have a scope view ({}), which would end the cover; blind fire works. The mark goes away by itself after one second of aiming that weapon over the shoulder outside cover.", s_key, s_byVar ? "bHasScope" : "learned");
+				}
+			}
 			if (!s_noticeShown) {
 				s_noticeShown = true;
 				s_noticeDue = true;
@@ -148,8 +158,9 @@ namespace Engine::ScopeAim
 		return plan;
 	}
 
-	void Tick(const double a_now, const bool a_third, const bool a_aimHeld)
+	void Tick(const double a_now, const int a_cam, const bool a_aimHeld)
 	{
+		const bool a_third = a_cam == Core::kCamThirdPerson;
 		const auto& cfg = Config::Get();
 		if (cfg.poseScopeAim != 2) {
 			return;
@@ -179,6 +190,8 @@ namespace Engine::ScopeAim
 			const auto hs = PlayerControl::ReadVar("bHasScope");
 			const auto is = PlayerControl::ReadVar("bInScopes");
 			s_varReadable = hs.has_value();
+			const auto sg = PlayerControl::ReadVar("iIsSighted");
+			s_sighted = sg && *sg > 0.5;
 			s_hasScope = hs ? *hs : -1.0;
 			s_inScopes = is ? *is : -1.0;
 			if (hs && key != 0 && !CoverPose::Busy() && a_now - s_tKey >= 0.6) {
@@ -195,8 +208,46 @@ namespace Engine::ScopeAim
 				}
 			}
 		}
-		// learning: the camera left third person while the aim control was held
-		if (s_prevThird && !a_third && a_aimHeld && key != 0 && (cfg.scopeSource & 2) != 0 && s_learned.insert(key).second) {
+		// 1.0.3 (Core::ScopeLearn): a view in first person that comes back to third person with the aim marks the weapon; a marked weapon aimed over the shoulder for
+		// fScopeUnlearnAim outside the pose loses its mark (the bleedout camera and others marked weapons by mistake before)
+		if (cfg.scopeLearnStates != 0 && (cfg.scopeSource & 2) != 0) {
+			Core::ScopeLearnSettings ls;
+			ls.states = cfg.scopeLearnStates;
+			ls.returnTime = cfg.scopeLearnReturn;
+			ls.unlearnAim = cfg.scopeUnlearnAim;
+			Core::ScopeLearnInput li;
+			li.now = a_now;
+			li.cam = a_cam;
+			li.aimHeld = a_aimHeld;
+			li.sighted = s_sighted;
+			li.key = key;
+			li.keySince = s_tKey;
+			li.poseBusy = CoverPose::Busy();
+			li.marked = s_learned.contains(key);
+			const auto st = s_learner.Update(ls, li);
+			if (st.learn && s_learned.insert(st.learn).second) {
+				++s_info.learned;
+				if (s_persisted.insert(st.learn).second) {
+					s_dirty = true;
+				}
+				REX::INFO("SCOPE AIM: weapon 0x{:08X} has a scope view (the camera went to first person under the aim and came back after it): its aim will be locked in cover", st.learn);
+			}
+			if (st.unlearn) {
+				const bool wasLearned = s_learned.erase(st.unlearn) > 0;
+				if (s_persisted.erase(st.unlearn) > 0) {
+					s_dirty = true;
+				}
+				s_lockLogged.erase(st.unlearn);
+				if (wasLearned) {
+					REX::INFO("SCOPE AIM: weapon 0x{:08X} was aimed over the shoulder for {:.1f} s outside cover: it has no scope view, its mark is taken away (the aim works in cover again)", st.unlearn, cfg.scopeUnlearnAim);
+				}
+			}
+			if (st.dropped) {
+				COVER_DETAIL("SCOPE AIM: weapon 0x{:08X} not learned: {} (camera state {})", st.dropped, st.droppedWhy, st.droppedCam);
+			}
+		}
+		// learning before 1.0.3 (iScopeLearnStates 0): the camera left third person while the aim control was held
+		if (cfg.scopeLearnStates == 0 && s_prevThird && !a_third && a_aimHeld && key != 0 && (cfg.scopeSource & 2) != 0 && s_learned.insert(key).second) {
 			++s_info.learned;
 			if (s_persisted.insert(key).second) {
 				s_dirty = true;

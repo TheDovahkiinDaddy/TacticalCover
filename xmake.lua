@@ -34,13 +34,13 @@ target("CoverSF")
     -- development INI, installed next to the DLL
     add_installfiles("data/(SFSE/Plugins/CoverSF.ini)")
 
--- the public release (REFERENCE 24): the same sources as CoverSF, built as TacticalCover.dll, SFSE plugin name "Tactical Cover", version 1.0.0.
+-- the public release (REFERENCE 24): the same sources as CoverSF, built as TacticalCover.dll, SFSE plugin name "Tactical Cover", version 1.0.3.
 -- COVER_RELEASE gives it m4b13's settings as compiled-in defaults (src/ReleaseDefaults.inc), refuses the rig and debug keys and names the INI,
 -- the log and the learned file after the DLL. Not built by default and never installed by a build:
 --   xmake build TacticalCover      (then tools/make_release.py packs build/release_1.0.0_candidate)
 target("TacticalCover")
     set_default(false)
-    set_version("1.0.0")
+    set_version("1.0.3")
     add_rules("commonlibsf.plugin", {
         name = "Tactical Cover",
         author = "Dovahkiin Daddy",

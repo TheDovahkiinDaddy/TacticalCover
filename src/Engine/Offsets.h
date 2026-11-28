@@ -194,6 +194,14 @@ namespace Engine
 	// compares the first 24 bytes at load and installs nothing on any difference. One argument, the actor; the handler uses no result. For the player the handler skips the call when the dword at
 	// +0x10EC of the object that the global at RVA 0x5F43230 points to is not zero and the weapon state is not 2: that dword is only read (logged) by the spike.
 	inline constexpr REL::ID                       kWeaponDrawWorkId{ 100439 };
+
+	// ---- 1.0.1 (REFERENCE 25): the handler of the animation mark WeaponFireEnd -------------------------------------------------------------
+	// Source: the executable's RTTI (tools\rtti_bases.py --self WeaponFireEndHandler, Starfield.exe 1.16.244, 2026-11-26): the class's one vtable is Address Library ID 453347 (RVA 0x4CC5440),
+	// an IHandlerFunctor<Actor, BSFixedString>; slot 1 is ID 104042 (RVA 0x1AEA770), as slot 1 of WeaponDrawHandler's vtable is that handler's work (above). Listing build\dis\weaponfireendhandler_104042.txt:
+	// the function takes the actor in rdx and the mark's text (a BSFixedString*) in r8, which its first call (RVA 0x1AE4EF0) dereferences: a null r8 faulted on the rig (run H, 0xC0000005, caught), so the plugin passes a pointer to a null entry, which that call tests for and skips; rcx, the handler object, is not read, looks up the actor's equipped weapon through the process at actor + 0x228, writes 0 to two
+	// bytes of it (+0x36 of the object at +0x40, +0x18 of the object at +0x60) with one call between, and returns 1. First 18 bytes on disk (tools\addrlib.py 104042 --bytes 24, 2026-11-26).
+	inline constexpr REL::ID                       kWeaponFireEndHandlerId{ 104042 };
+	inline constexpr std::array<std::uint8_t, 18> kWeaponFireEndHandlerPrologue{ 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x50, 0x48, 0x8B, 0xDA, 0x48, 0x8D, 0x4C, 0x24, 0x68 };
 	inline constexpr std::array<std::uint8_t, 24> kWeaponDrawWorkPrologue{ 0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8B, 0xEC, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF1 };
 	inline constexpr std::uintptr_t                kPlayerObjectGlobalRva = 0x5F43230;
 	inline constexpr std::ptrdiff_t                kMhDrawFlagsByte = 0x584;  // middleHigh + 0x584 (bit 1 and bit 2 are cleared by the work), + 0x585 is the archetype pending byte (kMhArchetypePending)

@@ -227,3 +227,19 @@
 { "izeromovekey", "0", true },  // debug key off: Numpad 2 zeroed the movement input
 { "ihalfmovekey", "0", true },  // debug key off: Numpad 3 halved the movement input
 { "iswallowmethodkey", "0", true },  // debug key off: Numpad 4 cycled the S2b swallow method
+{ "fblindfireintolow", "0.55", true },  // 1.0.1: the first blind shot over low cover sooner (the weapon is 0.30 m over a 0.75 m wall at +0.55 s; REFERENCE 25)
+{ "fblindfirelinger", "2.0", true },  // 1.0.1: the arm stays up 2 s after the last shot, so a tapped pistol does not pay the lead-in each time
+{ "iposefirerepeat", "1", true },  // 1.0.1: in the pose a fast tap of a semi-automatic weapon fires (REFERENCE 25, fourth batch)
+{ "fposeexitcheckat", "0.15", true },  // 1.0.1: the frozen leave is cured 0.12 s sooner (REFERENCE 25)
+{ "iposeexitequip", "2", true },  // 1.0.1: no draw replayed on leaving cover: the engine's Equip goes to the graph as the instant event (REFERENCE 25, sixth and seventh batch)
+{ "fposecorneredge", "0.30", true },  // 1.0.1: the corner aim stands 0.30 m from the open end (0.50 before): twice the clear angle toward the wall (REFERENCE 25, run Q)
+{ "fposecornerconewall", "35", true },  // 1.0.1: in the corner aim the view stops 35 degrees toward the wall, where the shot would go into the cover (REFERENCE 25, runs T and U)
+{ "ireloadsoundbuiltin", "1", true },  // 1.0.2: a reload in cover has its sound without a learn first: the game's own reload sounds of the weapon (REFERENCE 25)
+{ "iposegripretake", "1", true },  // 1.0.3: after a switch between a pistol and a rifle in cover the pose is taken again, with the new weapon's animations; the character rises briefly (the user's choice, REFERENCE 25)
+{ "icovertrigger", "1", true },  // 1.0.3: cover is taken only by the crouch control while pushing toward a wall (the user's choice after the Nexus comments; 3 = also by walking in, as in 1.0.0 to 1.0.2)
+{ "fcoverpressgrace", "0.30", true },  // 1.0.3: a crouch press made as the push toward a wall begins waits up to 0.3 s for the sensor instead of crouching (rig set 105 D)
+{ "fposefirerepeatmingap", "0.12", true },  // 1.0.3: the repeat shot in cover never comes sooner than 0.12 s after the last (a turbo button cannot beat a person; fix103 fire_rate)
+{ "iposegripheavy", "1", true },  // 1.0.3: a switch to a heavy weapon in cover is retaken like pistol and rifle (the heavy grip has a full cover clip set; fix103 heavy_modded_grip)
+{ "iscopelearnstates", "1", true },  // 1.0.3: a weapon is marked scoped only when its aim takes the view to first person and back (the bleedout camera marked the EquiNOX before; build/fix103/scope_detection.md)
+{ "fscopeunlearnaim", "1.0", true },  // 1.0.3: a marked weapon aimed over the shoulder for 1 s outside cover loses its mark (frees the false marks already in players' files)
+{ "fposeweaponnoholster", "0.5", true },  // 1.0.2: a pistol switched to in cover reaches the hands: it hangs on no holster, the draw is called after 0.5 s (REFERENCE 25)

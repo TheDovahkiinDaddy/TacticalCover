@@ -10,8 +10,11 @@
 #include "Config.h"
 #include "Core/EntryWait.h"
 #include "Engine/AnimRecon.h"
+#include "Engine/AudioProbe.h"
 #include "Engine/Camera.h"
 #include "Engine/Frame.h"
+#include "Engine/GraphEvents.h"
+#include "Engine/WeaponDraw.h"
 #include "Engine/Guard.h"
 #include "Engine/Input.h"
 #include "RE/B/BSInputEnableLayer.h"
@@ -39,6 +42,9 @@ namespace Engine::CoverPose
 		double                s_nextStart{ 0.0 };
 		bool                  s_holdOn{ false };
 		bool                  s_immediate{ false };
+		int                   s_retake{ 0 };  // 1.0.3: the kind of the running retake (0 = none)
+		std::atomic<bool>     s_retakeCrouch{ false };
+		std::atomic<std::uint32_t> s_poseWeapon{ 0 };  // 1.0.3
 		int                   s_restoreAttempt{ 0 };
 		double                s_tHoldOff{ -1.0 };  // when the hold went off during the restore (the rig node check follows)
 		bool                  s_holstered{ false };
@@ -209,6 +215,55 @@ namespace Engine::CoverPose
 			std::uint8_t v{ 0 };
 			return b && SafeRead(b + kMhEquipPendingByte, v) ? static_cast<int>(v) : -1;
 		}
+		// 1.0.1 (REFERENCE 25): the equip the engine owes after the own archetype comes back on the way out of the pose. It pays it about 0.5 s after the leave by sending the graph
+		// `Equip`: the hands replay the draw with the weapon in them. iPoseExitEquip 1 writes the byte back to 0 from the leave until 1 s after the own graph is back.
+		double s_equipClearUntil{ -1.0 };
+		int    s_equipClears{ 0 };
+		void ExitEquipStep(const double a_now)
+		{
+			if (Config::Get().poseExitEquip == 0) {
+				return;
+			}
+			if (s_state == State::Leaving || s_state == State::Restoring) {
+				s_equipClearUntil = a_now + 1.0;
+			}
+			if (Config::Get().poseExitEquip == 2) {
+				GraphEvents::SwapEquipUntil(s_equipClearUntil);  // the engine's Equip goes to the graph as InstantInitializeGunGraph while the way out lasts
+				// the engine set the weapon state to drawing for that Equip; the equip clip's WeaponDraw mark never comes, so the draw work finishes it (run O: the state stayed 2)
+				static int    s_swapsSeen{ 0 };
+				static double s_swapAt{ -1.0 }, s_lastStateCall{ -10.0 };
+				static int    s_stateCalls{ 0 };
+				if (const int n = GraphEvents::EquipSwaps(); n != s_swapsSeen) {
+					s_swapsSeen = n;
+					s_swapAt = a_now;
+					s_stateCalls = 0;
+				}
+				if (s_swapAt > 0.0 && a_now - s_swapAt >= 0.05) {
+					if (WeaponState() != 2 || s_stateCalls >= 3 || a_now - s_swapAt > 1.2) {
+						COVER_DETAIL("COVER POSE #{}: iPoseExitEquip 2: {:.3f} s after the Equip went as the instant event the weapon state reads {} ({} draw call(s))", s_info.sessions, a_now - s_swapAt, WeaponState(), s_stateCalls);
+						s_swapAt = -1.0;
+					} else if (a_now - s_lastStateCall >= 0.15) {
+						s_lastStateCall = a_now;
+						++s_stateCalls;
+						(void)WeaponDraw::CallForState("the way out of the pose");
+					}
+				}
+				return;
+			}
+			if (a_now >= s_equipClearUntil) {
+				return;
+			}
+			const auto   b = MiddleHigh();
+			std::uint8_t v{ 0 };
+			if (!b || !SafeRead(b + kMhEquipPendingByte, v) || v != 1) {
+				return;
+			}
+			const std::uint8_t zero = 0;
+			const bool         wrote = SafeCopy(const_cast<std::byte*>(b) + kMhEquipPendingByte, &zero, 1) == 1;
+			++s_equipClears;
+			COVER_DETAIL("COVER POSE #{}: iPoseExitEquip: the owed-equip byte read 1 on the way out (state {}, weapon state {}): written 0 ({}), clear {} of this session", s_info.sessions, ToString(s_state), WeaponState(), wrote ? "done" : "FAILED", s_equipClears);
+		}
+
 		[[nodiscard]] int ReadByte()
 		{
 			const auto   b = MiddleHigh();
@@ -471,6 +526,8 @@ namespace Engine::CoverPose
 		void RestoreAll(const char* a_why, const bool a_fault)
 		{
 			const double now = Now();
+			s_retake = 0;  // 1.0.3 (fix103 D1): no retake survives a hard reset or a fault
+			s_retakeCrouch.store(false);
 			SetFavoritesLock(false, a_why);
 			COVER_DETAIL("COVER POSE: {} -> the exit function, the own archetype, the hold and the camera offset back now (state was {})", a_why, ToString(s_state));
 			bool ret{ false }, faulted{ false };
@@ -565,6 +622,7 @@ namespace Engine::CoverPose
 			s_curSit = -1;
 			Camera::BeginEntryBlend(Config::Get().poseEntryBlend);
 			bool       ret{ false };
+			s_poseWeapon.store(Engine::AudioProbe::CurrentWeapon());  // 1.0.3: the animation set this call builds is this weapon's
 			LogByte("before ChangeAnimArchetype(player, null)");
 			const bool ran = AnimRecon::ChangeArchetype(0, ret);
 			COVER_DETAIL("COVER POSE #{}: ChangeAnimArchetype(player, null): ran {}, returned {}", s_info.sessions, ran, ret);
@@ -654,6 +712,13 @@ namespace Engine::CoverPose
 				}
 			}
 			bool ret{ false }, faulted{ false };
+			if (s_retake == 4) {
+				COVER_DETAIL("COVER POSE #{}: retake 4: no exit event, the stance field stays {}; the own archetype goes back and the pose begins again", s_info.sessions, StanceField());
+				s_state = State::Leaving;
+				s_immediate = true;
+				CallRestoreA2(a_now);
+				return;
+			}
 			if (Config::Get().poseExitClip == 1 && StanceField() >= 2) {
 				// (d): no exit clip. The cover branch of the graph is left on CoverEnd, the stance field is what the exit function writes (0), the own archetype and the pending byte in the same tick
 				bool       accepted{ false };
@@ -758,6 +823,13 @@ namespace Engine::CoverPose
 			s_info.tOwnBack = a_now;
 			s_state = State::Off;
 			s_nextStart = a_now + (s_swapHoldA.load() ? 1.0 : 0.5);
+			if (s_retake != 0) {
+				s_nextStart = a_now + (s_retake == 4 ? 0.05 : 0.35);
+				if (s_retake == 3) {
+					s_retakeCrouch.store(true);
+				}
+				s_retake = 0;
+			}
 			if (a_confirmed) {
 				++s_info.restored;
 			} else {
@@ -921,10 +993,30 @@ namespace Engine::CoverPose
 		return ran;
 	}
 
+	void Retake(const char* a_why, const int a_how)
+	{
+		std::lock_guard lock(s_mutex);
+		if (s_state == State::Posed) {
+			s_retake = a_how;
+			StartLeave(Frame::Now(), a_why, false);
+		}
+	}
+
+	std::uint32_t PoseWeapon()
+	{
+		return s_poseWeapon.load();
+	}
+
+	bool TakeRetakeCrouch()
+	{
+		return s_retakeCrouch.exchange(false);
+	}
+
 	Event Tick(const Inputs& a_in)
 	{
 		std::lock_guard lock(s_mutex);
 		const double now = a_in.now;
+		ExitEquipStep(now);
 		if (!Enabled()) {
 			SetFavoritesLock(false, "the poses are off");
 			if (s_state != State::Off) {
@@ -1139,7 +1231,7 @@ namespace Engine::CoverPose
 					if (!s_exitY0 && yy && now - s_tLeave < 0.1) {
 						s_exitY0 = yy;
 					}
-					if (s_exitY0 && yy && now - s_tLeave >= 0.27 && *yy > -0.75f) {
+					if (s_exitY0 && yy && now - s_tLeave >= static_cast<double>(Config::Get().poseExitCheckAt) && *yy > -0.75f) {
 						s_remedyDone = true;
 						const bool frozen = (*yy - *s_exitY0) < 0.00025f;
 						COVER_DETAIL("COVER POSE #{}: exit check at +{:.2f} s: the graph's boom value {:+.4f} (just after the leave {:+.4f}): {}", s_info.sessions, now - s_tLeave, *yy, *s_exitY0, frozen ? "FROZEN: the remedy is applied" : "the graph is moving");
@@ -1289,7 +1381,12 @@ namespace Engine::CoverPose
 			Camera::ResetCornerStats();
 			s_slideSide.store(sideDir);
 		}
-		Camera::SetCornerHold(want, s_holdHeading, cfg.poseCornerCone * 0.0174533f);
+		{
+			// 1.0.1 (REFERENCE 25, run Q): toward the wall the shot goes into the cover long before the view's limit: fPoseCornerConeWall is the limit on the wall's side (0 = fPoseCornerCone)
+			const float open = cfg.poseCornerCone * 0.0174533f;
+			const float wall = (cfg.poseCornerConeWall > 0.0f ? cfg.poseCornerConeWall : cfg.poseCornerCone) * 0.0174533f;
+			Camera::SetCornerHold(want, s_holdHeading, sideDir > 0 ? open : wall, sideDir > 0 ? wall : open);
+		}
 		if (!want) {
 			if (s_wasHolding) {
 				COVER_DETAIL("COVER POSE #{}: the corner hold ended after {:.2f} s, {} writes of the heading", s_info.sessions, a_now - s_t0, s_writes);
@@ -1383,6 +1480,11 @@ namespace Engine::CoverPose
 	void HardReset(const char* a_why)
 	{
 		std::lock_guard lock(s_mutex);
+		if (s_retake != 0 || s_retakeCrouch.load()) {
+			COVER_DETAIL("COVER POSE: the hard reset ({}) ends the retake of kind {}: no crouch afterwards", a_why, s_retake);
+		}
+		s_retake = 0;  // 1.0.3 (fix103 D1)
+		s_retakeCrouch.store(false);
 		if (s_state == State::Off || s_state == State::Restoring) {
 			if (s_state == State::Restoring) {
 				HoldOff();

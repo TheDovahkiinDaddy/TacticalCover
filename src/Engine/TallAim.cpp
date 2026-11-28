@@ -98,6 +98,12 @@ namespace Engine::TallAim
 		return Core::DecideTallVerb(s_ends, SideLeft(), Config::Get().edgePeekRange);
 	}
 
+	bool DroppingAim()
+	{
+		std::lock_guard lock(s_mutex);
+		return s_dropAim;
+	}
+
 	bool Busy()
 	{
 		std::lock_guard lock(s_mutex);
